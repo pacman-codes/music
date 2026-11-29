@@ -157,6 +157,19 @@ def create_app(root: Path | None = None, catalog=None):
         embeddings.request(payload.track_ids)
         return {"results":[{"track_id":tid,**media.info(tid)} for tid in payload.track_ids]}
 
+    @app.get("/v1/neural/for-you",dependencies=[auth])
+    def neural_for_you():
+        profile=embeddings.personal()
+        available=store.available_ids()
+        results=[]
+        for row in profile["results"]:
+            track=db.get_track(row["id"])
+            seed=db.get_track(row["seed_id"])
+            if not track or not seed or track.id not in available:continue
+            results.append({**public([track],available)[0],"affinity":row["affinity"],
+                            "seed_title":seed.title,"seed_artist":seed.artist})
+        return {**profile,"results":results}
+
     @app.get("/v1/tracks/{track_id}/analysis",dependencies=[auth])
     def analysis(track_id: int):
         if not 0<track_id<=9223372036854775807 or not db.get_track(track_id):
