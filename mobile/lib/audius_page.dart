@@ -156,7 +156,7 @@ class _AudiusPageState extends State<AudiusPage> {
     appBar: AppBar(title: const Text('Audius · новая музыка'), actions: [
       IconButton(onPressed: loading || saving ? null : load, icon: const Icon(Icons.refresh)),
     ]),
-    body: Column(children: [
+    body: ListView(padding:const EdgeInsets.only(bottom:16),children: [
       const Padding(padding: EdgeInsets.all(12), child: Text('Онлайн-потоки Audius. Оценки сохраняются в LAIN. Воспроизведение продолжится в основном плеере.')),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: DropdownButton<String>(
         isExpanded: true, value: genre,
@@ -191,18 +191,15 @@ class _AudiusPageState extends State<AudiusPage> {
         ]),
       ],
       if(player.error!=null&&(player.audiusMode||player.mixedMode))Text(player.error!),
-      Expanded(child: !loading && visible.isEmpty
-        ? const Center(child: Text('Нет подходящих треков.'))
-        : ListView.builder(itemCount: visible.length, itemBuilder: (_, i) {
-          final track = visible[i];
-          return ListTile(
+      if(!loading&&visible.isEmpty)const Padding(padding:EdgeInsets.all(24),child:Center(child:Text('Нет подходящих треков.'))),
+      for(final track in visible)
+          ListTile(
             leading: const Icon(Icons.play_circle_outline),
             title: Text(track.title), subtitle: Text([track.artist,if(decisions[track.id]!=null)AudiusTaste.labels[decisions[track.id]]??'',if(isPersonal)...(personal?.reasons[track.id]??const <String>[]).map((reason)=>AudiusPersonal.labels[reason]).whereType<String>()].join(' · ')),
             trailing:IconButton(tooltip:'Оценить',onPressed:!tasteReady||saving?null:()=>react(track),icon:const Icon(Icons.more_vert)),
             selected: selected?.id == track.id,
             onTap: player.busy || loading || saving ? null : () => play(track),
-          );
-        })),
+          ),
     ]),
   );
 }
