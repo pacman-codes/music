@@ -114,12 +114,13 @@ class _AudiusPageState extends State<AudiusPage> {
     try{
       final result=await discovery.search(query,offset:offset);
       if(!mounted||g!=generation)return;
-      final seen=rows.map((t)=>t.id).toSet();
-      final added=result.where((t)=>seen.add(t.id)).toList();
+      String identity(AudiusTrack t)=>[t.artist,t.title].map((s)=>s.trim().toLowerCase().replaceAll(RegExp(r'\s+'),' ')).join('\u0000');
+      final seen=rows.map((t)=>t.id).toSet(),names=rows.map(identity).toSet();
+      final added=result.where((t)=>seen.add(t.id)&&names.add(identity(t))).toList();
       setState((){
         rows=[...rows,...added];searchOffset=offset+20;
         // A short filtered page need not mean the upstream catalog ended.
-        searchMore=result.isNotEmpty&&offset<80;
+        searchMore=offset<80;
       });
       try{
         final client=taste;
