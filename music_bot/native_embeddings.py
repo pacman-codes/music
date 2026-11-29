@@ -132,15 +132,57 @@ class Embeddings:
             if len(out)>=limit:break
         return out
 
+    def _seeds(self,rows):
+        blocked=self.excluded()
+        likes,ratings,verdicts=self.db.liked_ids(),self.db.ratings(),self.db.track_verdicts()
+        disliked=self.db.disliked_ids()
+        positive,negative={},{}
+        for tid,(sha,v) in rows.items():
+            status=verdicts.get(tid)
+            if status=="never" or tid in disliked or ratings.get(tid,10)<5:
+                negative.setdefault(sha,(tid,v))
+            elif tid not in blocked and (tid in likes or ratings.get(tid,0)>=8 or status=="add"):
+                positive.setdefault(sha,(tid,v))
+        # Explicit negative evidence wins for byte-identical assets.
+        for sha in negative:
+            positive.pop(sha,None)
+        return list(positive.items())[:12],list(negative.items())[:8]
+
+    def _personal(self,rows):
+        positive,negative=self._seeds(rows)
+        if not positive:return [],positive,negative
+        blocked=self.excluded()
+        seed_hashes={sha for sha,_ in positive+negative}
+        ranked=[]
+        for tid,(sha,v) in rows.items():
+            if tid in blocked or sha in seed_hashes:continue
+            neighbors=sorted(((cosine(v,seed),seed_id) for _,(seed_id,seed) in positive),reverse=True)
+            closest,seed_id=neighbors[0]
+            # One close seed suffices; multiple agreeing seeds strengthen confidence.
+            agreement=sum(max(0.0,(s-.5)*2) for s,_ in neighbors[:3])/min(3,len(neighbors))
+            penalty=max((max(0.0,(cosine(v,seed)-.65)/.35) for _,(_,seed) in negative),default=0.0)
+            score=max(0.0,min(1.0,.8*max(0.0,(closest-.5)*2)+.2*agreement-.35*penalty))
+            ranked.append((tid,sha,score,seed_id))
+        ranked.sort(key=lambda r:(-r[2],r[0]))
+        return ranked,positive,negative
+
     def affinity(self):
+        ranked,_,_=self._personal(self.rows())
+        return {tid:score for tid,_,score,_ in ranked}
+
+    def personal(self,limit=20):
         rows=self.rows()
-        if not rows:return {}
-        blocked=self.excluded();likes=self.db.liked_ids();ratings=self.db.ratings()
-        seeds=list(dict((sha,v) for tid,(sha,v) in rows.items() if tid not in blocked
-                        and (tid in likes or ratings.get(tid,0)>=8)).items())[:8]
-        if not seeds:return {}
-        return {tid:max(0.0,(max(cosine(v,seed) for _,seed in seeds)-.5)*2)
-                for tid,(sha,v) in rows.items() if tid not in blocked and all(sha!=ident for ident,_ in seeds)}
+        ranked,positive,negative=self._personal(rows)
+        seen=set();results=[]
+        for tid,sha,score,seed_id in ranked:
+            if score<=0 or sha in seen:continue
+            seen.add(sha)
+            results.append({"id":tid,"seed_id":seed_id,"affinity":round(score,5)})
+            if len(results)>=limit:break
+        return {"method":"musicnn_taste_v1","state":"disabled" if not self.model() else
+                "needs_analysis" if not rows else "needs_feedback" if not positive else "ready",
+                "analyzed_tracks":len(rows),"positive_seeds":len(positive),"negative_seeds":len(negative),
+                "results":results}
 
     def next_job(self,digest,*,now=None):
         now=int(time.time()) if now is None else now
