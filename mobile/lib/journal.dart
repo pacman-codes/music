@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'api.dart';
 import 'audius.dart';
+import 'mixed_queue.dart';
+import 'online_queue_snapshot.dart';
 
 /// Device-private durable queue snapshot and bounded playback report outbox.
 /// Never stores credentials or creates playback events while restoring.
@@ -45,14 +47,19 @@ class SessionJournal{
   }
   Future<Map<String,dynamic>?> readQueue()async{
     try{
+      if(await _queue.length()>2*1024*1024)return null;
       final data=jsonDecode(await _queue.readAsString()) as Map;
-      if(data['version']!=1)return null;
+      if(data['version']!=1&&data['version']!=2)return null;
       return Map<String,dynamic>.from(data);
     }catch(_){return null;}
   }
   Future<void> saveQueue(List<Track> tracks,int index,int position,String? wave,{required bool offline,required bool finished}){
     final data={'version':1,'tracks':tracks.take(1000).map((t)=>t.toJson()).toList(),
       'index':index,'position_ms':position.clamp(0,86400000),'wave':wave,'offline':offline,'finished':finished};
+    return _serial(()=>_write(_queue,data));
+  }
+  Future<void> saveOnlineQueue(String mode,List<MixedEntry> entries,int index,int position,{required bool finished}){
+    final data=OnlineQueueSnapshot.encode(mode,entries,index,position,finished:finished);
     return _serial(()=>_write(_queue,data));
   }
   Future<void> report(Track track,String playId,String event,int listened,int? duration,{bool send=true})async{
