@@ -53,6 +53,7 @@ services:
     environment:
       LAIN_DATA_DIR: /app/data
       LAIN_PREFETCH_HOSTS: ${LAIN_PREFETCH_HOSTS:-}
+      LAIN_JAMENDO_CLIENT_ID: ${LAIN_JAMENDO_CLIENT_ID:-}
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8086/healthz', timeout=3).close()"]
@@ -81,6 +82,7 @@ services:
     environment:
       LAIN_DATA_DIR: /app/data
       LAIN_PREFETCH_HOSTS: ${LAIN_PREFETCH_HOSTS:-}
+      LAIN_JAMENDO_CLIENT_ID: ${LAIN_JAMENDO_CLIENT_ID:-}
     restart: unless-stopped
     volumes:
       - standalone_data:/app/data
