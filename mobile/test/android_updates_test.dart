@@ -9,19 +9,23 @@ import 'package:lain/android_updates.dart';
 
 AndroidRelease releaseFor(List<int> bytes)=>AndroidRelease.parse({
   'package':'ink.soodoo.lain','version':'0.2.0','version_code':2,
-  'size':bytes.length,'sha256':sha256.convert(bytes).toString(),'notes':'Test',
+  'size':bytes.length,'sha256':sha256.convert(bytes).toString(),'notes':'Test','signer_sha256':List.filled(64,'b').join(),
 });
 
 void main(){
   test('release validates package, size, version and digest',(){
     final base={'package':'ink.soodoo.lain','version':'0.2.0','version_code':2,
-      'size':123,'sha256':List.filled(64,'a').join(),'notes':''};
+      'size':123,'sha256':List.filled(64,'a').join(),'notes':'','signer_sha256':List.filled(64,'b').join()};
     expect(AndroidRelease.parse(base).code,2);
+    expect(AndroidRelease.parse(base).compatibleWith(List.filled(64,'b').join()),true);
+    expect(AndroidRelease.parse(base).compatibleWith(List.filled(64,'a').join()),false);
+    expect(AndroidRelease.parse(base).compatibleWith(null),false);
     for(final invalid in [
       {...base,'package':'evil.app'},
       {...base,'version_code':0},
       {...base,'size':200*1024*1024+1},
       {...base,'sha256':'../bad'},
+      {...base,'signer_sha256':'invalid'},
     ]){expect(()=>AndroidRelease.parse(invalid),throwsFormatException);}
   });
   test('download validates same-origin authenticated APK and digest',()async{
