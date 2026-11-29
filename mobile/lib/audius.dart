@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import 'artwork_urls.dart';
 
 /// Public metadata only. Never reuse the authenticated LAIN HTTP client.
 class AudiusTrack {
   final String id, title, artist, genre;
-  const AudiusTrack._(this.id, this.title, this.artist, this.genre);
+  final List<String> artwork, thumbnail;
+  const AudiusTrack._(this.id, this.title, this.artist, this.genre,{this.artwork=const [],this.thumbnail=const []});
   Uri get streamUri => Uri.https('api.audius.co', '/v1/tracks/$id/stream');
 }
 
@@ -45,7 +47,9 @@ class AudiusDiscovery {
       final name = _norm(a) + '\u0000' + _norm(t);
       if (ids.contains(id) || names.contains(name)) continue;
       ids.add(id); names.add(name);
-      results.add(AudiusTrack._(id, t.trim(), a.trim(), genre));
+      results.add(AudiusTrack._(id, t.trim(), a.trim(), genre,
+        artwork:List.unmodifiable(ArtworkUrls.fromAudius(raw['artwork'])),
+        thumbnail:List.unmodifiable(ArtworkUrls.fromAudius(raw['artwork'],small:true))));
     }
     return results;
   }
