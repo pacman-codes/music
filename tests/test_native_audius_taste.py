@@ -1,0 +1,33 @@
+from fastapi.testclient import TestClient
+
+from music_bot.native_api import create_app
+from music_bot.native_storage import NativeStorage
+from music_bot.storage import Library
+
+
+def test_audius_reactions_are_private_durable_and_not_local_audio(tmp_path):
+    store=NativeStorage(Library(tmp_path/"music.db"),tmp_path/"audio")
+    payload={"title":"Track","artist":"Artist","genre":"Jungle","status":"add"}
+    url="/v1/audius/reactions"
+    with TestClient(create_app(tmp_path)) as client:
+        assert client.get(url).status_code==401
+        assert client.put(url+"/abc",json=payload).status_code==401
+        first=client.post("/v1/pair",json={"code":store.issue_pairing(),"label":"Android"}).json()
+        second=client.post("/v1/pair",json={"code":store.issue_pairing(),"label":"Other device"}).json()
+        h={"Authorization":"Bearer "+first["token"]}
+        h2={"Authorization":"Bearer "+second["token"]}
+        assert client.put(url+"/abc",headers=h,json=payload).status_code==200
+        assert client.get(url,headers=h2).json()["results"][0]["status"]=="add"
+        assert client.get(url,params={"genre":"Dubstep"},headers=h).json()["results"]==[]
+        assert client.put(url+"/abc",headers=h,json={**payload,"status":"never"}).status_code==200
+        assert client.put(url+"/bad-id",headers=h,json=payload).status_code==422
+        assert client.put(url+"/abc",headers=h,json={**payload,"status":"bad"}).status_code==422
+        assert client.put(url+"/def",headers=h,json={**payload,"artist":" "}).status_code==422
+        assert store.library.all_tracks()==[]
+        assert store.available_ids()==set()
+    with TestClient(create_app(tmp_path)) as client:
+        rows=client.get(url,headers=h2).json()["results"]
+        assert len(rows)==1 and rows[0]["status"]=="never"
+        assert client.delete(url+"/abc",headers=h2).status_code==200
+        assert client.get(url,headers=h).json()["results"]==[]
+        assert store.library.all_tracks()==[]
