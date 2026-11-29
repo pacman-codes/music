@@ -10,17 +10,16 @@ class AudiusTaste {
     'later':'Не сейчас','interesting':'Интересно, но слушать не буду',
   };
 
-  Future<Map<String,String>> decisions(String genre) async {
-    final result = <String,String>{};
-    for (var offset=0; offset<10000; offset+=100) {
-      final data=await api.request('GET','/v1/audius/reactions',
-        query:{'genre':genre,'offset':'$offset'}) as Map;
-      for (final row in data['results'] as List) {
-        if (row is Map && row['id'] is String && labels.containsKey(row['status'])) {
-          result[row['id'] as String]=row['status'] as String;
-        }
+  Future<Map<String,String>> decisions(List<AudiusTrack> tracks) async {
+    final ids=tracks.map((t)=>t.id).toSet().take(20).toList();
+    if(ids.isEmpty)return {};
+    final result=<String,String>{};
+    final data=await api.request('GET','/v1/audius/reactions',
+      query:{'ids':ids.join(',')}) as Map;
+    for(final row in data['results'] as List) {
+      if(row is Map && row['id'] is String && ids.contains(row['id']) && labels.containsKey(row['status'])) {
+        result[row['id'] as String]=row['status'] as String;
       }
-      if(data['has_more']!=true) break;
     }
     return result;
   }
