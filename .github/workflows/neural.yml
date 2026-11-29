@@ -5,6 +5,7 @@ on:
       - 'music_bot/native_embedding*.py'
       - 'pyproject.toml'
       - 'Dockerfile'
+      - 'compose.yaml'
       - '.github/workflows/neural.yml'
   workflow_dispatch:
 permissions:
@@ -26,17 +27,21 @@ jobs:
         run: docker build --build-arg LAIN_WITH_NEURAL=true -t lain-neural-smoke .
       - name: Extract a real embedding from synthetic audio within resource limits
         run: |
-          docker run --rm --network none --memory 1024m --cpus .75 --pids-limit 64 \
+          docker run --rm --network none --memory 1024m --memory-swap 1024m --cpus .75 --pids-limit 64 \
             --cap-drop ALL --security-opt no-new-privileges \
             --tmpfs /tmp:size=16m,mode=1777 \
             -v "$RUNNER_TEMP/lain-model:/models:ro" \
             -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
             -e TF_NUM_INTRAOP_THREADS=1 -e TF_NUM_INTEROP_THREADS=1 \
             -e CUDA_VISIBLE_DEVICES=-1 lain-neural-smoke python -c '
-          import hashlib, subprocess, math
+          import hashlib, subprocess, math, resource, json
           from pathlib import Path
           from music_bot.native_embedding_worker import infer
           from music_bot.native_embeddings import verify_model
+          from music_bot.native_embedding_resources import inspect_resources
+          preflight=inspect_resources()
+          print(json.dumps(preflight,sort_keys=True))
+          assert preflight["ready"], preflight
           model=Path("/models/msd-musicnn-1.pb")
           verify_model(model,hashlib.sha256(model.read_bytes()).hexdigest())
           audio=Path("/tmp/synthetic.flac")
@@ -44,4 +49,5 @@ jobs:
           values=infer(audio,model)
           assert len(values)==200 and abs(sum(v*v for v in values)-1)<1e-5
           print("Real MusiCNN embedding validated: 200 normalized values")
+          print("Child peak RSS MiB:",round(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss/1024,1))
           '
