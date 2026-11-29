@@ -2,12 +2,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lain/audius.dart';
+import 'package:lain/audius_taste.dart';
 import 'dart:convert';
 
 Map<String,dynamic> row(String id, {String title='Track', String genre='Jungle'}) =>
   {'id':id,'title':title,'user':{'name':'Artist'},'genre':genre,'is_streamable':true};
 
 void main() {
+  test('taste ranking hides rejected tracks and preserves unknown ordering', () {
+    final rows=AudiusDiscovery.parse({'data':[
+      row('abc',title:'One'),row('def',title:'Two'),row('ghi',title:'Three'),
+      row('jkl',title:'Four'),row('mno',title:'Five'),row('pqr',title:'Six'),
+      row('stu',title:'Seven'),
+    ]},'Jungle');
+    final ranked=AudiusTaste.rank(rows,{'abc':'later','def':'never','ghi':'add','mno':'maybe','pqr':'interesting'});
+    expect(ranked.map((r)=>r.id),['ghi','mno','jkl','stu','abc']);
+    expect(rows.length,7);
+  });
+
   test('public genre only, validates IDs, deduplicates, excludes gated', () {
     final results=AudiusDiscovery.parse({'data':[
       row('abc'),row('def',title:' track '),row('ghi',genre:'Pop'),
