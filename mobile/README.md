@@ -174,3 +174,16 @@ priority if the model has been activated by an administrator. Model
 inference is not executed on the phone or in the HTTP server. The
 existing Wave acoustic bonus remains capped; user ratings and reactions
 retain precedence. No model is downloaded by the mobile application.
+
+
+## New audio from Jamendo
+
+Discoveries → New music opens a source-specific search and genre browser.
+Results only contain recordings the provider marks downloadable, with
+source and license shown. Add selected audio to the VPS queue, refresh
+to see progress, and play completed imports. Imports share the existing
+bounded prefetch worker; no FFmpeg or ML. A server-side Jamendo client ID
+and worker must be configured by the administrator. The screen does not
+accept arbitrary URLs. The provider catalog is independent of MusicBrainz;
+commercial recording coverage is limited. Real account validation remains
+pending.

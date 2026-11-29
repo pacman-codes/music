@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 from music_bot.importer import MediaImportError, temporary_audio, validate_direct_audio_url
 from music_bot.native_storage import NativeStorage
 from music_bot.storage import Library
+from music_bot import native_jamendo as jamendo
 
 MAX_PENDING = 30
 MAX_ATTEMPTS = 3
@@ -29,6 +30,9 @@ class Prefetch:
         self.store, self.db, self.hosts = store, store.library, tuple(hosts)
         with self.db.con() as db:
             db.executescript("""
+            CREATE TABLE IF NOT EXISTS native_jamendo_tracks(
+              provider_id TEXT PRIMARY KEY, track_id INTEGER NOT NULL UNIQUE REFERENCES tracks(id) ON DELETE CASCADE,
+              license TEXT NOT NULL, source TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS native_recording_sources(
               mbid TEXT PRIMARY KEY, url TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS native_sources(
@@ -179,18 +183,68 @@ class Prefetch:
         return tid
 
     def approved_ids(self):
-        if not self.hosts:
+        if not self.hosts and not jamendo.client_id():
             return set()
         with self.db.con() as db:
             rows=db.execute("SELECT track_id,url FROM native_sources").fetchall()
         result=set()
         for row in rows:
+            url=row["url"]
+            if url.startswith("jamendo:"):
+                if jamendo.client_id() and jamendo.ID.fullmatch(url[8:]):result.add(row["track_id"])
+                continue
             try:
-                validate_direct_audio_url(row["url"],self.hosts)
+                validate_direct_audio_url(url,self.hosts)
             except MediaImportError:
                 continue
             result.add(row["track_id"])
         return result
+
+    def register_jamendo(self,row):
+        """Called only with fresh provider-validated metadata, not client JSON."""
+        ident=row["id"]
+        if not jamendo.client_id() or not jamendo.ID.fullmatch(ident):
+            raise ValueError("Jamendo not configured")
+        uid="native:jamendo:"+ident
+        with self.db.con() as db:
+            db.execute("BEGIN IMMEDIATE")
+            existing=db.execute("SELECT track_id FROM native_jamendo_tracks WHERE provider_id=?",(ident,)).fetchone()
+            if existing:tid=existing[0]
+            else:
+                db.execute("""INSERT OR IGNORE INTO tracks(file_id,file_unique_id,title,artist,added_at)
+                    VALUES(?,?,?,?,CURRENT_TIMESTAMP)""",(uid,uid,row["title"],row["artist"]))
+                tid=db.execute("SELECT id FROM tracks WHERE file_unique_id=?",(uid,)).fetchone()[0]
+            db.execute("""INSERT INTO native_jamendo_tracks VALUES(?,?,?,?)
+                ON CONFLICT(provider_id) DO UPDATE SET license=excluded.license,source=excluded.source""",
+                (ident,tid,row["license"],row["source"]))
+            db.execute("INSERT OR IGNORE INTO native_sources VALUES(?,?)",(tid,"jamendo:"+ident))
+        return tid
+
+    def jamendo_rows(self,rows):
+        if not rows:return []
+        ready=self.store.available_ids()
+        ids=list(dict.fromkeys(row["id"] for row in rows))
+        placeholders=",".join("?" for _ in ids)
+        with self.db.con() as db:
+            known={r["provider_id"]:dict(r) for r in db.execute(f"""SELECT j.*,t.title,t.artist,
+                p.state FROM native_jamendo_tracks j JOIN tracks t ON t.id=j.track_id
+                LEFT JOIN native_prefetch_jobs p ON p.track_id=j.track_id
+                WHERE j.provider_id IN ({placeholders})""",ids)}
+        result=[]
+        for row in rows:
+            saved=known.get(row["id"],{})
+            tid=saved.get("track_id")
+            result.append({k:v for k,v in row.items() if k!="url"}|
+                          {"track_id":tid,"state":"ready" if tid in ready else (saved.get("state") if saved.get("state")!="ready" else None) or "new"})
+        return result
+
+    def jamendo_library(self):
+        with self.db.con() as db:
+            rows=[{"id":r["provider_id"],"title":r["title"],"artist":r["artist"],
+                   "license":r["license"],"source":r["source"]} for r in db.execute(
+                   """SELECT j.*,t.title,t.artist FROM native_jamendo_tracks j JOIN tracks t ON t.id=j.track_id
+                      ORDER BY j.track_id DESC LIMIT 100""")]
+        return self.jamendo_rows(rows)
 
     def enqueue(self, ids, *, now=None):
         now=int(time.time()) if now is None else now
@@ -244,7 +298,7 @@ class Prefetch:
 
     def claim(self, *, now=None):
         now=int(time.time()) if now is None else now
-        if not self.hosts:
+        if not self.hosts and not jamendo.client_id():
             return None
         lease=secrets.token_hex(16)
         with self.db.con() as db:
@@ -257,7 +311,8 @@ class Prefetch:
                 return None
             row=db.execute("""SELECT j.track_id,j.attempts,s.url FROM native_prefetch_jobs j
                        JOIN native_sources s USING(track_id) WHERE j.state='queued' AND j.due<=?
-                       ORDER BY j.due,j.track_id LIMIT 1""",(now,)).fetchone()
+                       AND ((s.url LIKE 'jamendo:%' AND ?) OR (s.url NOT LIKE 'jamendo:%' AND ?))
+                       ORDER BY j.due,j.track_id LIMIT 1""",(now,bool(jamendo.client_id()),bool(self.hosts))).fetchone()
             if not row:
                 return None
             db.execute("UPDATE native_prefetch_jobs SET state='running',attempts=attempts+1,lease=?,expires=? WHERE track_id=?",
@@ -289,9 +344,20 @@ class Prefetch:
             if track is None:
                 self.finish(job,False,"missing_track")
                 return True
-            validate_direct_audio_url(job["url"],self.hosts)
-            async with downloader(job["url"],self.hosts) as path:
-                self.store.import_file(path,title=track.title,artist=track.artist,track_id=tid)
+            if job["url"].startswith("jamendo:"):
+                ident=job["url"][8:]
+                with self.db.con() as db:
+                    match=db.execute("SELECT provider_id FROM native_jamendo_tracks WHERE track_id=?",(tid,)).fetchone()
+                if not match or match[0]!=ident:raise MediaImportError("Provider identity mismatch")
+                async with jamendo.download(ident) as (path,row):
+                    self.store.import_file(path,title=track.title,artist=track.artist,track_id=tid)
+                    with self.db.con() as db:
+                        db.execute("UPDATE native_jamendo_tracks SET license=?,source=? WHERE track_id=?",
+                                   (row["license"],row["source"],tid))
+            else:
+                validate_direct_audio_url(job["url"],self.hosts)
+                async with downloader(job["url"],self.hosts) as path:
+                    self.store.import_file(path,title=track.title,artist=track.artist,track_id=tid)
             self.finish(job,True)
         except (MediaImportError, OSError, ValueError, TimeoutError):
             self.finish(job,False,"source_or_storage_error")
