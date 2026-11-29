@@ -18,6 +18,7 @@ from music_bot.native_media import MediaProcessor
 from music_bot.native_embeddings import Embeddings
 from music_bot.native_sync import install_sync
 from music_bot.native_updates import install_updates
+from music_bot.native_collections import install_collections
 from music_bot.native_audius_taste import install_audius_taste
 from music_bot.native_prefetch import Prefetch, configured_hosts
 from music_bot.selection import select_wave_batch
@@ -293,4 +294,5 @@ def create_app(root: Path | None = None, catalog=None):
     install_native_catalog(app,db,store,prefetch,catalog_client,auth,public)
     install_sync(app,db,store,auth,public)
     install_audius_taste(app,db,auth)
+    install_collections(app,db,store,auth,public)
     return app
