@@ -11,6 +11,7 @@ import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.security.MessageDigest
 
 class LainActivity : AudioServiceActivity() {
     @Suppress("DEPRECATION")
@@ -25,7 +26,7 @@ class LainActivity : AudioServiceActivity() {
     @Suppress("DEPRECATION")
     private fun signers(p: PackageInfo): Set<String> {
         val certs = if (Build.VERSION.SDK_INT >= 28) p.signingInfo?.apkContentsSigners else p.signatures
-        return certs?.map { android.util.Base64.encodeToString(it.toByteArray(), android.util.Base64.NO_WRAP) }?.toSet() ?: emptySet()
+        return certs?.map { MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).joinToString("") { b -> "%02x".format(b.toInt() and 0xff) } }?.toSet() ?: emptySet()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -35,9 +36,10 @@ class LainActivity : AudioServiceActivity() {
                 @Suppress("DEPRECATION")
                 val installed = packageManager.getPackageInfo(packageName, flags())
                 when (call.method) {
-                    "info" -> result.success(mapOf("package" to packageName, "version" to installed.versionName, "version_code" to version(installed)))
+                    "info" -> result.success(mapOf("package" to packageName, "version" to installed.versionName, "version_code" to version(installed), "signer_sha256" to signers(installed).singleOrNull()))
                     "install" -> {
                         val code = call.argument<Number>("version_code")?.toLong()
+                        val signer = call.argument<String>("signer_sha256")
                         val file = File(cacheDir, "lain-updates/update.apk")
                         if (!file.isFile || code == null || code <= version(installed)) {
                             result.error("invalid_update", "Missing or obsolete update", null)
@@ -45,7 +47,7 @@ class LainActivity : AudioServiceActivity() {
                             @Suppress("DEPRECATION")
                             val candidate = packageManager.getPackageArchiveInfo(file.absolutePath, flags())
                             if (candidate == null || candidate.packageName != packageName || version(candidate) != code ||
-                                signers(installed).isEmpty() || signers(candidate) != signers(installed)) {
+                                signer == null || signers(installed) != setOf(signer) || signers(candidate) != signers(installed)) {
                                 result.error("signature", "APK package, version or signer differs from installed app", null)
                             } else if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
                                 startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + packageName)))
