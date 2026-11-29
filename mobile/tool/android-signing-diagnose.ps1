@@ -21,11 +21,23 @@ if ($Serial) { $adbArgs = @('-s',$Serial) }
 function Get-Fingerprint([string]$Path) {
     $out = & $apksigner verify --print-certs $Path 2>&1
     if ($LASTEXITCODE -ne 0) { throw 'APK verification failed.' }
-    $matches = @($out | ForEach-Object {
-        if ($_ -match '^Signer #[0-9]+ certificate SHA-256 digest: ([a-fA-F0-9]{64})\s*$') { $Matches[1].ToLowerInvariant() }
+    $fingerprints = @($out | ForEach-Object {
+        $line = [string]$_
+        if ($line -match '^\s*Source Stamp Signer') { return }
+        if ($line -match 'certificate SHA-256 digest:') {
+            if ($line -notmatch '^\s*(?:Signer #[0-9]+|Signer \(minSdkVersion=[^)]*\)|V[1-4](?:\.[0-9]+)? Signer(?: #[0-9]+)?):?\s*certificate SHA-256 digest:\s*([a-fA-F0-9:]+)\s*$') {
+                throw 'Unrecognized APK signer label.'
+            }
+            $fp = $Matches[1].Replace(':','').ToLowerInvariant()
+            if ($fp -notmatch '^[a-f0-9]{64}$') { throw 'Malformed signer fingerprint.' }
+            $fp
+        }
     })
-    if ($matches.Count -ne 1) { throw 'Expected one signing certificate.' }
-    return $matches[0]
+    $unique = @($fingerprints | Sort-Object -Unique)
+    if ($unique.Count -ne 1 -or ($out | Select-String '^Number of signers:\s*(?!1\s*$)\d+')) {
+        throw 'Expected one signing certificate.'
+    }
+    return $unique[0]
 }
 $temp = Join-Path ([System.IO.Path]::GetTempPath()) ('lain-signing-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temp | Out-Null
