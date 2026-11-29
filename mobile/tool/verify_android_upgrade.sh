@@ -12,7 +12,8 @@ adb shell "run-as $pkg sh -c 'mkdir -p files && echo lain-upgrade-marker > files
 [[ "$(adb shell run-as "$pkg" cat files/lain-upgrade-smoke | tr -d '\r\n')" == lain-upgrade-marker ]]
 adb install -r "$dir/new.apk"
 [[ "$(adb shell run-as "$pkg" cat files/lain-upgrade-smoke | tr -d '\r\n')" == lain-upgrade-marker ]]
-adb shell dumpsys package "$pkg" | grep -q 'versionCode=1002'
+package_info="$(adb shell dumpsys package "$pkg")"
+grep -q 'versionCode=1002' <<< "$package_info"
 if output="$(adb install -r "$dir/wrong.apk" 2>&1)"; then
   echo 'Unexpected acceptance of a differently signed APK'
   exit 1
