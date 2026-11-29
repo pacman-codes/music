@@ -49,3 +49,17 @@ def test_audius_reactions_are_private_durable_and_not_local_audio(tmp_path):
         assert client.delete(url+"/abc",headers=h2).status_code==200
         assert client.get(url,headers=h).json()["results"]==[]
         assert store.library.all_tracks()==[]
+
+
+def test_additional_music_genres_in_search_reactions_and_playback(tmp_path):
+    store=NativeStorage(Library(tmp_path/"music.db"),tmp_path/"audio")
+    with TestClient(create_app(tmp_path)) as client:
+        token=client.post("/v1/pair",json={"code":store.issue_pairing(),"label":"Phone"}).json()["token"]
+        h={"Authorization":"Bearer "+token}
+        row={"id":"abc","title":"Track","artist":"Artist","genre":"Hip-Hop/Rap"}
+        assert client.put("/v1/audius/reactions/abc",headers=h,json={**row,"status":"add"}).status_code==200
+        assert client.get("/v1/audius/reactions",headers=h,params={"genre":"Hip-Hop/Rap"}).json()["results"][0]["id"]=="abc"
+        assert client.post("/v1/audius/recommend",headers=h,json={"candidates":[row]}).status_code==200
+        report={**row,"provider_id":"abc","play_id":"b"*32,"event":"complete","listened_ms":90000,"duration_ms":100000}
+        assert client.post("/v1/audius/playback",headers=h,json=report).status_code==200
+        assert client.put("/v1/audius/reactions/def",headers=h,json={**row,"genre":"Podcasts","status":"add"}).status_code==422
