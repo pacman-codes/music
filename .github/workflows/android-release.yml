@@ -2,6 +2,14 @@ name: lain-android-release
 on:
   workflow_dispatch:
     inputs:
+      signing:
+        description: Keep the permanent key local, or sign using protected environment secrets
+        required: true
+        default: local
+        type: choice
+        options:
+          - local
+          - github
       version:
         description: Release version (X.Y.Z)
         required: true
@@ -46,6 +54,7 @@ jobs:
         run: |
           python3 -c 'import os,re; v,c,n=(os.environ[k] for k in ("VERSION","CODE","NOTES")); assert re.fullmatch(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}",v); assert re.fullmatch(r"[1-9][0-9]{0,9}",c) and 2<=int(c)<=2100000000; assert len(n)<=2000'
       - name: Verify configured permanent key before building
+        if: inputs.signing == 'github'
         env:
           LAIN_KEYSTORE_B64: ${{ secrets.LAIN_ANDROID_KEYSTORE_B64 }}
           LAIN_STORE_PASSWORD: ${{ secrets.LAIN_ANDROID_STORE_PASSWORD }}
@@ -77,6 +86,7 @@ jobs:
           CODE: ${{ inputs.version_code }}
         run: flutter build apk --release --build-name "$VERSION" --build-number "$CODE"
       - name: Sign and verify APK against permanent signing certificate
+        if: inputs.signing == 'github'
         env:
           LAIN_KEYSTORE_B64: ${{ secrets.LAIN_ANDROID_KEYSTORE_B64 }}
           LAIN_STORE_PASSWORD: ${{ secrets.LAIN_ANDROID_STORE_PASSWORD }}
@@ -105,9 +115,26 @@ jobs:
             --version "$VERSION" --version-code "$CODE" --certificate "$LAIN_CERT_SHA256" \
             --notes="$NOTES" --output build/signed/android.json
       - uses: actions/upload-artifact@v4
+        if: inputs.signing == 'github'
         with:
           name: LAIN-android-signed
           path: |
             mobile/build/signed/LAIN.apk
             mobile/build/signed/android.json
+          if-no-files-found: error
+      - name: Prepare local-signing candidate (not a distributable update)
+        if: inputs.signing == 'local'
+        env:
+          VERSION: ${{ inputs.version }}
+          CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/candidate
+          cp build/app/outputs/flutter-apk/app-release.apk build/candidate/LAIN-candidate.apk
+          printf 'Version: %s\nVersion code: %s\nNot a release. Sign locally before installation or publication.\n' "$VERSION" "$CODE" > build/candidate/README.txt
+      - uses: actions/upload-artifact@v4
+        if: inputs.signing == 'local'
+        with:
+          name: LAIN-android-candidate-NOT-FOR-INSTALLATION
+          path: mobile/build/candidate/
           if-no-files-found: error
