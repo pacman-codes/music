@@ -15,7 +15,12 @@ class AudiusPage extends StatefulWidget {
 class _AudiusPageState extends State<AudiusPage> {
   final discovery = AudiusDiscovery();
   LainPlayer get player=>widget.localPlayer;
-  static const personalKey='personal';
+  static const personalKey='personal',searchKey='search';
+  final searchController=TextEditingController();
+  String activeQuery='';
+  int searchOffset=0;
+  bool searchMore=false;
+  bool get isSearch=>genre==searchKey;
   String genre = personalKey;
   int onlinePercent=50;
   AudiusPersonal? personal;
@@ -44,12 +49,14 @@ class _AudiusPageState extends State<AudiusPage> {
     generation++;
     player.changes.removeListener(playerChanged);
     discovery.close();
+    searchController.dispose();
     super.dispose();
   }
 
   Future<void> load() async {
     final g = ++generation;
     final requested = genre;
+    if(isSearch){await search();return;}
     setState(() {loading = true; error = null; rows = []; decisions = {}; personal=null; tasteReady=false; tasteError=null;});
     try {
       if(requested==personalKey){
@@ -91,6 +98,39 @@ class _AudiusPageState extends State<AudiusPage> {
     } finally {
       if (mounted && g == generation) setState(() => loading = false);
     }
+  }
+
+  Future<void> search({bool append=false})async{
+    if(loading||saving||!isSearch)return;
+    final query=append?activeQuery:searchController.text.trim();
+    if(query.length<2||query.length>100){setState(()=>error='Введи от 2 до 100 символов.');return;}
+    final offset=append?searchOffset:0;
+    if(offset>80)return;
+    final g=++generation;
+    setState((){
+      loading=true;error=null;tasteError=null;
+      if(!append){rows=[];decisions={};personal=null;tasteReady=false;searchMore=false;activeQuery=query;searchOffset=0;}
+    });
+    try{
+      final result=await discovery.search(query,offset:offset);
+      if(!mounted||g!=generation)return;
+      final seen=rows.map((t)=>t.id).toSet();
+      final added=result.where((t)=>seen.add(t.id)).toList();
+      setState((){
+        rows=[...rows,...added];searchOffset=offset+20;
+        // A short filtered page need not mean the upstream catalog ended.
+        searchMore=result.isNotEmpty&&offset<80;
+      });
+      try{
+        final client=taste;
+        if(client==null)throw StateError('No LAIN session');
+        final saved=await client.decisions(added);
+        if(mounted&&g==generation)setState((){decisions.addAll(saved);tasteReady=true;});
+      }catch(_){
+        if(mounted&&g==generation)setState(()=>tasteError='Оценки недоступны для новых результатов.');
+      }
+    }catch(_){if(mounted&&g==generation)setState(()=>error='Поиск Audius недоступен. Повтори позже.');}
+    finally{if(mounted&&g==generation)setState(()=>loading=false);}
   }
 
   Future<void> react(AudiusTrack track) async {
@@ -161,13 +201,15 @@ class _AudiusPageState extends State<AudiusPage> {
       const Padding(padding: EdgeInsets.all(12), child: Text('Онлайн-потоки Audius. Оценки сохраняются в LAIN. Воспроизведение продолжится в основном плеере.')),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: DropdownButton<String>(
         isExpanded: true, value: genre,
-        items: [const DropdownMenuItem(value:personalKey,child:Text('Для тебя')),...AudiusDiscovery.genres.map((g) => DropdownMenuItem(value: g, child: Text(g)))],
+        items: [const DropdownMenuItem(value:personalKey,child:Text('Для тебя')),const DropdownMenuItem(value:searchKey,child:Text('Поиск')), ...AudiusDiscovery.musicGenres.map((g) => DropdownMenuItem(value: g, child: Text(g)))],
         onChanged: loading || saving ? null : (value) {
           if (value == null || value == genre) return;
           setState(() => genre = value);
-          unawaited(load());
+          if(value==searchKey){generation++;setState((){rows=[];decisions={};personal=null;error=null;tasteError=null;tasteReady=false;searchMore=false;});}
+          else{unawaited(load());}
         },
       )),
+      if(isSearch) Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:TextField(controller:searchController,maxLength:100,textInputAction:TextInputAction.search,onSubmitted:(_)=>search(),decoration:InputDecoration(labelText:'Исполнитель или трек',suffixIcon:IconButton(onPressed:loading||saving?null:()=>search(),icon:const Icon(Icons.search))))),
       if (loading || player.busy || saving) const LinearProgressIndicator(),
       FilledButton.icon(onPressed:loading||saving||player.busy||ranked.isEmpty?null:playAll,icon:const Icon(Icons.play_arrow),label:const Text('Слушать подборку')),
       if(isPersonal) FilledButton.icon(onPressed:loading||saving||player.busy||ranked.isEmpty?null:startRadio,icon:const Icon(Icons.waves),label:const Text('Персональная онлайн-волна')),
@@ -198,11 +240,12 @@ class _AudiusPageState extends State<AudiusPage> {
       for(final track in visible)
           ListTile(
             leading: TrackArtwork(urls:track.thumbnail,online:true,size:48),
-            title: Text(track.title), subtitle: Text([track.artist,if(decisions[track.id]!=null)AudiusTaste.labels[decisions[track.id]]??'',if(isPersonal)...(personal?.reasons[track.id]??const <String>[]).map((reason)=>AudiusPersonal.labels[reason]).whereType<String>()].join(' · ')),
+            title: Text(track.title), subtitle: Text([track.artist,if(isSearch)track.genre,if(decisions[track.id]!=null)AudiusTaste.labels[decisions[track.id]]??'',if(isPersonal)...(personal?.reasons[track.id]??const <String>[]).map((reason)=>AudiusPersonal.labels[reason]).whereType<String>()].join(' · ')),
             trailing:IconButton(tooltip:'Оценить',onPressed:!tasteReady||saving?null:()=>react(track),icon:const Icon(Icons.more_vert)),
             selected: selected?.id == track.id,
             onTap: player.busy || loading || saving ? null : () => play(track),
           ),
+      if(isSearch&&searchMore)TextButton(onPressed:loading||saving?null:()=>search(append:true),child:const Text('Ещё результаты')),
     ]),
   );
 }
