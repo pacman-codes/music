@@ -25,7 +25,10 @@ class _ListeningSummaryPageState extends State<ListeningSummaryPage>{
     final revision=++_revision;
     setState((){busy=true;error=null;data=null;});
     try{
-      final result=Map<String,dynamic>.from(await widget.api.request('GET','/v1/listening-summary',query:{'period':period}) as Map);
+      Map<String,dynamic> result;
+      try{result=Map<String,dynamic>.from(await widget.api.request('GET','/v1/listening-summary/all-sources',query:{'period':period}) as Map);}
+      on ApiError catch(e){if(e.status!=404)rethrow;result=Map<String,dynamic>.from(await widget.api.request('GET','/v1/listening-summary',query:{'period':period}) as Map);}
+      
       if(mounted&&revision==_revision)setState(()=>data=result);
     }catch(e){if(mounted&&revision==_revision)setState(()=>error=e.toString());}
     finally{if(mounted&&revision==_revision)setState(()=>busy=false);}
@@ -46,7 +49,7 @@ class _ListeningSummaryPageState extends State<ListeningSummaryPage>{
             Expanded(child:Text('${i+1}. ${artists?rows[i]['artist']:rows[i]['title']}',maxLines:1,overflow:TextOverflow.ellipsis)),
             Text(listeningTime(rows[i]['listened_ms'] as int)),
           ]),
-          if(!artists)Text(rows[i]['artist'] as String,style:Theme.of(context).textTheme.bodySmall),
+          if(!artists)Text('${rows[i]['artist']}${rows[i]['source']=='audius'?' · Audius':rows[i]['source']=='local'?' · Медиатека':''}',style:Theme.of(context).textTheme.bodySmall),
           const SizedBox(height:5),
           LinearProgressIndicator(value:((rows[i]['listened_ms'] as int)/max).clamp(0,1).toDouble()),
         ])),
@@ -82,6 +85,11 @@ class _ListeningSummaryPageState extends State<ListeningSummaryPage>{
       if(error!=null)Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error)),
       if(values!=null)...[
         metric('Накопленное время',listeningTime(values['listened_ms'] as int)),
+        if(values['sources'] is Map)...[
+          for(final source in ['local','audius'])
+            ListTile(leading:Icon(source=='local'?Icons.music_note:Icons.cloud),title:Text(source=='local'?'Медиатека':'Audius'),
+              trailing:Text(listeningTime((values['sources'][source]?['listened_ms'] as int?)??0))),
+        ]else const Text('Статистика только медиатеки; обнови сервер для Audius.'),
         Row(children:[
           Expanded(child:metric('Сеансы','${values['sessions']}')),
           Expanded(child:metric('Треки','${values['unique_tracks']}')),
