@@ -16,6 +16,7 @@ class AudiusTrack {
 
 class AudiusDiscovery {
   static const genres = ['Drum & Bass', 'Jungle', 'Dubstep', 'Experimental'];
+  static const musicGenres = ['Electronic','Rock','Metal','Alternative','Hip-Hop/Rap','Experimental','Punk','Folk','Pop','Ambient','Soundtrack','World','Jazz','Acoustic','Funk','R&B/Soul','Devotional','Classical','Reggae','Country','Blues','Kids','Latin','Lo-Fi','Hyperpop','Dancehall','Techno','Trap','House','Tech House','Deep House','Disco','Electro','Jungle','Progressive House','Hardstyle','Glitch Hop','Trance','Future Bass','Future House','Tropical House','Downtempo','Drum & Bass','Dubstep','Jersey Club','Vaporwave','Moombahton'];
   static final _id = RegExp(r'^[A-Za-z0-9]{1,32}$');
   static const maxBytes = 2 * 1024 * 1024;
   final http.Client _client;
@@ -29,8 +30,8 @@ class AudiusDiscovery {
   }
   static bool _text(dynamic v) => v is String && v.trim().isNotEmpty && v.length <= 250;
 
-  static List<AudiusTrack> parse(dynamic payload, String genre) {
-    if (!genres.contains(genre) || payload is! Map || payload['data'] is! List) {
+  static List<AudiusTrack> parse(dynamic payload, String? genre) {
+    if ((genre!=null&&!musicGenres.contains(genre)) || payload is! Map || payload['data'] is! List) {
       throw const FormatException('Unexpected Audius metadata');
     }
     final ids = <String>{};
@@ -42,7 +43,7 @@ class AudiusDiscovery {
       final artist = user is Map ? user['name'] : null;
       final tag = raw['genre'];
       if (id is! String || !_id.hasMatch(id) || !_text(title) || !_text(artist) ||
-          tag is! String || _norm(tag) != _norm(genre) || raw['is_streamable'] != true) continue;
+          tag is! String || !musicGenres.contains(tag) || (genre!=null&&_norm(tag)!=_norm(genre)) || raw['is_streamable'] != true) continue;
       if (['stream_conditions','streamConditions','is_stream_gated','isStreamGated',
            'is_purchaseable','is_purchasable','is_unlisted','is_delete','is_deleted',
            'access_authorities'].any((key) => _truthy(raw[key]))) continue;
@@ -50,7 +51,7 @@ class AudiusDiscovery {
       final name = _norm(a) + '\u0000' + _norm(t);
       if (ids.contains(id) || names.contains(name)) continue;
       ids.add(id); names.add(name);
-      results.add(AudiusTrack._(id, t.trim(), a.trim(), genre,
+      results.add(AudiusTrack._(id, t.trim(), a.trim(), tag,
         artwork:List.unmodifiable(ArtworkUrls.fromAudius(raw['artwork'])),
         thumbnail:List.unmodifiable(ArtworkUrls.fromAudius(raw['artwork'],small:true))));
     }
@@ -58,10 +59,19 @@ class AudiusDiscovery {
   }
 
   Future<List<AudiusTrack>> trending(String genre,{int offset=0,String period='week'}) async {
-    if (!genres.contains(genre)) throw ArgumentError.value(genre);
+    if (!musicGenres.contains(genre)) throw ArgumentError.value(genre);
     if(offset<0||offset>80||offset%20!=0||!['week','month','year','allTime'].contains(period))throw ArgumentError('Invalid Audius page');
-    final request = http.Request('GET', Uri.https('api.audius.co','/v1/tracks/trending',
-      {'genre':genre,'time':period,'limit':'20',if(offset>0)'offset':'$offset'}))
+    return _get('/v1/tracks/trending',{'genre':genre,'time':period,'limit':'20',if(offset>0)'offset':'$offset'},genre);
+  }
+
+  Future<List<AudiusTrack>> search(String query,{int offset=0})async{
+    query=query.trim();
+    if(query.length<2||query.length>100||offset<0||offset>80||offset%20!=0)throw ArgumentError('Invalid search');
+    return _get('/v1/tracks/search',{'query':query,'limit':'20','offset':'$offset'},null);
+  }
+
+  Future<List<AudiusTrack>> _get(String path,Map<String,String> params,String? genre)async{
+    final request = http.Request('GET', Uri.https('api.audius.co',path,params))
       ..followRedirects = false
       ..headers['Accept'] = 'application/json';
     final response = await _client.send(request).timeout(const Duration(seconds: 15));
