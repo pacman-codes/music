@@ -12,7 +12,7 @@ class MixedRadio {
   final _seen=<String,MixedEntry>{};
   final _localPool=<Track>[];
   final _onlinePool=<AudiusTrack>[];
-  bool _closed=false,_onlineDone=false;
+  bool _closed=false,_onlineDone=false,_onlineRankReady=true;
   int _rounds=0,_localEmpty=0;
   static const maxRounds=24;
   bool get exhausted=>_rounds>=maxRounds||(_onlineDone&&_onlinePool.isEmpty&&_localEmpty>=3&&_localPool.isEmpty);
@@ -68,12 +68,23 @@ class MixedRadio {
       }catch(_){_onlineDone=true;}
       if(_onlineDone)_online.close();
     }
+    if(_closed)return;
+    // Recheck unused candidates against current decisions before queueing them.
+    _onlineRankReady=_onlinePool.isEmpty;
+    if(_onlinePool.isNotEmpty){
+      try{
+        final ranked=await _online.taste.recommend(_onlinePool.take(80).toList());
+        if(_closed)return;
+        _onlinePool..clear()..addAll(ranked.tracks);
+        _onlineRankReady=true;
+      }catch(_){_onlineRankReady=false;}
+    }
   }
 
   List<MixedEntry> take(int limit){
     if(_closed||limit<=0)return [];
     _prune();
-    return mixTracks(_localPool,_onlinePool,onlinePercent:onlinePercent,limit:limit,exclude:_seen.values);
+    return mixTracks(_localPool,_onlineRankReady?_onlinePool:const <AudiusTrack>[],onlinePercent:onlinePercent,limit:limit,exclude:_seen.values);
   }
 
   void close(){_closed=true;_online.close();_localPool.clear();_onlinePool.clear();}
