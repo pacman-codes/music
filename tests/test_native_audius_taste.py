@@ -33,6 +33,14 @@ def test_audius_reactions_are_private_durable_and_not_local_audio(tmp_path):
         assert client.put(url+"/bad-id",headers=h,json=payload).status_code==422
         assert client.put(url+"/abc",headers=h,json={**payload,"status":"bad"}).status_code==422
         assert client.put(url+"/def",headers=h,json={**payload,"artist":" "}).status_code==422
+        report={"play_id":"a"*32,"provider_id":"abc","title":"Track","artist":"Artist",
+                "genre":"Jungle","event":"complete","listened_ms":90000,"duration_ms":100000}
+        assert client.post("/v1/audius/playback",json=report).status_code==401
+        assert client.get("/v1/listening-summary/all-sources").status_code==401
+        assert client.post("/v1/audius/playback",headers=h,json=report).status_code==200
+        assert client.post("/v1/audius/playback",headers=h,json=report).status_code==200
+        assert client.get("/v1/listening-summary/all-sources",headers=h2).json()["listened_ms"]==90000
+        assert client.get("/v1/listening-summary",headers=h2).json()["listened_ms"]==0
         assert store.library.all_tracks()==[]
         assert store.available_ids()==set()
     with TestClient(create_app(tmp_path)) as client:
