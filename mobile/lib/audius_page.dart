@@ -148,8 +148,8 @@ class _AudiusPageState extends State<AudiusPage> {
     if(isPersonal&&ranked.isNotEmpty&&!player.busy)await player.startAudius(ranked,radio:true);
   }
 
-  Future<void> startMixed()async{
-    if(isPersonal&&ranked.isNotEmpty&&!player.busy)await player.startMixed(ranked,onlinePercent:onlinePercent);
+  Future<void> startMixed({bool radio=false})async{
+    if(isPersonal&&ranked.isNotEmpty&&!player.busy)await player.startMixed(ranked,onlinePercent:onlinePercent,radio:radio);
   }
 
   @override Widget build(BuildContext context) => Scaffold(
@@ -174,8 +174,10 @@ class _AudiusPageState extends State<AudiusPage> {
         Text('Доля Audius в смешанной подборке: $onlinePercent%'),
         Slider(value:onlinePercent.toDouble(),min:25,max:75,divisions:2,label:'$onlinePercent%',onChanged:player.busy?null:(v)=>setState(()=>onlinePercent=v.round())),
         OutlinedButton.icon(onPressed:loading||saving||player.busy||ranked.isEmpty?null:startMixed,icon:const Icon(Icons.shuffle),label:const Text('Смешать с медиатекой')),
+        FilledButton.icon(onPressed:loading||saving||player.busy||ranked.isEmpty?null:()=>startMixed(radio:true),icon:const Icon(Icons.waves),label:const Text('Смешанная волна')),
       ],
-      if(player.radioLoading)const Text('Пополняем очередь…'),
+      if(player.radioLoading||player.mixedLoading)const Text('Пополняем очередь…'),
+      if(player.mixedStatus!=null)Padding(padding:const EdgeInsets.all(8),child:Text(player.mixedStatus!)),
       if(player.radioStatus!=null)Padding(padding:const EdgeInsets.all(8),child:Text(player.radioStatus!)),
       if(isPersonal&&personal!=null) Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Text('По исполнителям и жанрам · оценок Audius: ${personal!.reactionCount}')),
       if(tasteError!=null) Padding(padding:const EdgeInsets.all(8),child:Text(tasteError!)),
