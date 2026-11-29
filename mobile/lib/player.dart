@@ -7,6 +7,7 @@ import 'api.dart';
 import 'cache.dart';
 import 'journal.dart';
 import 'audius.dart';
+import 'audius_radio.dart';
 
 class LainPlayer extends BaseAudioHandler {
   final AndroidEqualizer? equalizer;
@@ -14,6 +15,12 @@ class LainPlayer extends BaseAudioHandler {
   final changes=ValueNotifier<int>(0);
   final tracks=<Track>[];
   final audiusTracks=<AudiusTrack>[];
+  AudiusRadio? _radio, _radioFetching;
+  bool _radioWaiting=false;
+  int _radioNextAt=0;
+  String? radioStatus;
+  bool get audiusRadioActive=>_radio!=null;
+  bool get radioLoading=>_radio!=null&&identical(_radio,_radioFetching);
   bool get audiusMode=>audiusTracks.isNotEmpty;
   AudiusTrack? get audiusCurrent=>index>=0&&index<audiusTracks.length?audiusTracks[index]:null;
   bool get hasCurrent=>current!=null||audiusCurrent!=null;
@@ -78,6 +85,7 @@ class LainPlayer extends BaseAudioHandler {
         if(shareProgress&&!offlineOnly&&!_restored&&engine.playing&&_clock.elapsedMilliseconds-_lastSyncTick>=15000){
           _lastSyncTick=_clock.elapsedMilliseconds;unawaited(publishCheckpoint(quiet:true));
         }
+        if(audiusMode&&(engine.playing||_radioWaiting))unawaited(_refillAudius());
         if(!_restored&&(current!=null||waveMode!=null)){
           _persist();
           if(!offlineOnly){unawaited(_poll());unawaited(_refill());unawaited(_warm());}
@@ -152,7 +160,7 @@ class LainPlayer extends BaseAudioHandler {
       final idx=data['index'] as int;
       if(rows.isEmpty||rows.length>1000||idx<0||idx>=rows.length||rows.any((t)=>!t.playable))throw const FormatException('Invalid checkpoint');
       _finish('stop');await engine.stop();
-      _generation++;audiusTracks.clear();preparing.clear();offlineOnly=false;
+      _generation++;_resetAudiusRadio();audiusTracks.clear();preparing.clear();offlineOnly=false;
       tracks..clear()..addAll(rows);index=idx;
       final mode=data['wave'];waveMode=['balanced','discover','favorites'].contains(mode)?mode as String:null;
       _resumePosition=(data['position_ms'] as int).clamp(0,86400000).toInt();
@@ -236,7 +244,7 @@ class LainPlayer extends BaseAudioHandler {
     final ready=list.where((t)=>t.playable).take(1000).toList();
     if(ready.isEmpty)throw const ApiError(404);
     _finish('stop');await engine.stop();
-    _generation++;audiusTracks.clear();waveMode=null;preparing.clear();offlineOnly=offline;_restored=false;_resumePosition=0;
+    _generation++;_resetAudiusRadio();audiusTracks.clear();waveMode=null;preparing.clear();offlineOnly=offline;_restored=false;_resumePosition=0;
     tracks..clear()..addAll(ready);_syncQueue();
     await _load(initial.clamp(0,ready.length-1).toInt());
   });
@@ -265,7 +273,7 @@ class LainPlayer extends BaseAudioHandler {
     final client=api;if(client==null)return;
     final data=await client.wave(mode);
     _finish('stop');await engine.stop();
-    _generation++;audiusTracks.clear();waveMode=mode;preparing.clear();offlineOnly=false;_restored=false;_resumePosition=0;
+    _generation++;_resetAudiusRadio();audiusTracks.clear();waveMode=mode;preparing.clear();offlineOnly=false;_restored=false;_resumePosition=0;
     tracks..clear()..addAll(client.rows(data['results']).where((t)=>t.playable));
     for(final t in client.rows(data['preparing'])){preparing[t.id]=t;}
     index=-1;mediaItem.add(null);_syncQueue();
@@ -275,20 +283,23 @@ class LainPlayer extends BaseAudioHandler {
   });
   /// Use the same audio engine and system media controls, but never treat
   /// a public provider ID as a local DB track or pass LAIN headers to Audius.
-  Future<void> startAudius(List<AudiusTrack> list,{int initial=0})=>_serial(()async{
-    if(api==null||list.isEmpty)throw const ApiError(404);
+  Future<void> startAudius(List<AudiusTrack> list,{int initial=0,bool radio=false})=>_serial(()async{
+    final client=api;
+    if(client==null||list.isEmpty)throw const ApiError(404);
     final planned=AudiusQueue.build(list,initial:initial);
     _finish('stop');await engine.stop();
-    _generation++;waveMode=null;preparing.clear();offlineOnly=false;
+    _generation++;_resetAudiusRadio();waveMode=null;preparing.clear();offlineOnly=false;
     _restored=false;_resumePosition=0;_playId='';_started=false;_listened=0;
     tracks.clear();audiusTracks..clear()..addAll(planned.tracks);
+    if(radio){_radio=AudiusRadio(client)..remember(planned.tracks);}
     index=-1;mediaItem.add(null);_syncQueue();
     await _loadAudius(planned.initial);
   });
   Future<void> _loadAudius(int next)async{
     if(next<0||next>=audiusTracks.length)return;
     await engine.stop();
-    index=next;_finished=false;_restored=false;_resumePosition=0;
+    index=next;_radioWaiting=false;_finished=false;_restored=false;_resumePosition=0;
+    if(_radio!=null&&index>30){audiusTracks.removeRange(0,index-10);index=10;_syncQueue();}
     final t=audiusTracks[index], tag=audiusItem(audiusTracks[index]);
     mediaItem.add(tag);
     final generation=_generation;
@@ -305,7 +316,32 @@ class LainPlayer extends BaseAudioHandler {
         error='Поток Audius недоступен';changed();
       }
     }));
-    _publish();
+    _publish();unawaited(_refillAudius());
+  }
+  void _resetAudiusRadio(){
+    _radio?.close();_radio=null;_radioWaiting=false;_radioNextAt=0;radioStatus=null;
+  }
+  Future<void> _refillAudius()async{
+    final radio=_radio;
+    if(radio==null||identical(_radioFetching,radio)||audiusTracks.length-index>6||_clock.elapsedMilliseconds<_radioNextAt)return;
+    _radioFetching=radio;_radioNextAt=_clock.elapsedMilliseconds+15000;radioStatus=null;changed();
+    final generation=_generation;
+    try{
+      final next=await radio.next();
+      if(generation!=_generation||!identical(_radio,radio))return;
+      await _serial(()async{
+        if(generation!=_generation||!identical(_radio,radio))return;
+        final fresh=radio.fresh(next).take(max(0,80-audiusTracks.length)).toList();
+        radio.remember(fresh);audiusTracks.addAll(fresh);_syncQueue();
+        if(radio.exhausted){radio.close();_radio=null;radioStatus='Каталог исчерпан. Новых треков без повторов пока нет.';}
+        if(_radioWaiting&&_finished&&index+1<audiusTracks.length){await _loadAudius(index+1);}
+        else if(_radio==null){_radioWaiting=false;}
+      });
+    }catch(_){
+      if(generation==_generation&&identical(_radio,radio)){
+        radio.close();_radio=null;_radioWaiting=false;radioStatus='Не удалось пополнить волну Audius. Запусти её снова позже.';
+      }
+    }finally{if(identical(_radioFetching,radio))_radioFetching=null;changed();}
   }
   Future<void> removeUpcomingAudius(String id)=>_serial(()async{
     final pos=audiusTracks.indexWhere((t)=>t.id==id);
@@ -341,7 +377,9 @@ class LainPlayer extends BaseAudioHandler {
       _finished=true;
       if(outcome=='complete'&&_repeatOne){await _loadAudius(index);return;}
       if(index+1<audiusTracks.length){await _loadAudius(index+1);return;}
-      await engine.stop();return;
+      await engine.stop();
+      if(_radio!=null){_radioWaiting=true;unawaited(_refillAudius());}
+      return;
     }
     if(current==null||_finished)return;
     _finish(outcome);
@@ -353,6 +391,7 @@ class LainPlayer extends BaseAudioHandler {
   @override Future<void> play()=>_serial(()async{
     if(audiusMode){
       if(audiusCurrent==null)return;
+      if(_radioWaiting&&_radio!=null){unawaited(_refillAudius());return;}
       if(_finished||engine.processingState==ProcessingState.idle){await _loadAudius(index);return;}
       unawaited(engine.play().catchError((Object _){error='Поток Audius недоступен';changed();}));return;
     }
@@ -363,6 +402,7 @@ class LainPlayer extends BaseAudioHandler {
     unawaited(engine.play().catchError((Object _){error='Аудио недоступно';changed();}));
   });
   @override Future<void> pause()=>_serial(()async{
+    _radioWaiting=false;
     await engine.pause();
     if(_started&&!_finished&&_listened>_lastProgress){_lastProgress=_listened;_report('progress');}
     if(shareProgress&&!offlineOnly&&!_restored)unawaited(publishCheckpoint(quiet:true));
@@ -384,7 +424,7 @@ class LainPlayer extends BaseAudioHandler {
   });
   @override Future<void> stop()=>_serial(()async{
     _finish('stop');await engine.stop();
-    waveMode=null;preparing.clear();_generation++;offlineOnly=false;_restored=false;_resumePosition=0;
+    _resetAudiusRadio();waveMode=null;preparing.clear();_generation++;offlineOnly=false;_restored=false;_resumePosition=0;
     tracks.clear();audiusTracks.clear();index=-1;mediaItem.add(null);_syncQueue();
     await super.stop();
   });
@@ -452,7 +492,7 @@ class LainPlayer extends BaseAudioHandler {
     }catch(_){}finally{_polling=false;}
   }
   Future<void> disconnect()=>_serial(()async{
-    _finish('stop');await engine.stop();_generation++;
+    _finish('stop');await engine.stop();_generation++;_resetAudiusRadio();
     final old=cache,j=journal;cache=null;journal=null;api=null;waveMode=null;offlineOnly=false;_restored=false;_resumePosition=0;
     shareProgress=false;_lastShared=null;syncError=null;
     try{await Sessions.storage.delete(key:shareProgressKey);}catch(_){}
