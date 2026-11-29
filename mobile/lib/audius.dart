@@ -1,0 +1,73 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:http/http.dart' as http;
+
+/// Public metadata only. Never reuse the authenticated LAIN HTTP client.
+class AudiusTrack {
+  final String id, title, artist, genre;
+  const AudiusTrack._(this.id, this.title, this.artist, this.genre);
+  Uri get streamUri => Uri.https('api.audius.co', '/v1/tracks/$id/stream');
+}
+
+class AudiusDiscovery {
+  static const genres = ['Drum & Bass', 'Jungle', 'Dubstep', 'Experimental'];
+  static final _id = RegExp(r'^[A-Za-z0-9]{1,32}$');
+  static const maxBytes = 2 * 1024 * 1024;
+  final http.Client _client;
+  AudiusDiscovery({http.Client? client}): _client = client ?? http.Client();
+
+  static String _norm(String value) => value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  static bool _truthy(dynamic v) {
+    if (v == null || v == false || v == 0 || v == '') return false;
+    if (v is Map || v is List) return v.isNotEmpty;
+    return true;
+  }
+  static bool _text(dynamic v) => v is String && v.trim().isNotEmpty && v.length <= 250;
+
+  static List<AudiusTrack> parse(dynamic payload, String genre) {
+    if (!genres.contains(genre) || payload is! Map || payload['data'] is! List) {
+      throw const FormatException('Unexpected Audius metadata');
+    }
+    final ids = <String>{};
+    final names = <String>{};
+    final results = <AudiusTrack>[];
+    for (final raw in (payload['data'] as List).take(20)) {
+      if (raw is! Map) continue;
+      final id = raw['id'], title = raw['title'], user = raw['user'];
+      final artist = user is Map ? user['name'] : null;
+      final tag = raw['genre'];
+      if (id is! String || !_id.hasMatch(id) || !_text(title) || !_text(artist) ||
+          tag is! String || _norm(tag) != _norm(genre) || raw['is_streamable'] != true) continue;
+      if (['stream_conditions','streamConditions','is_stream_gated','isStreamGated',
+           'is_purchaseable','is_purchasable','is_unlisted','is_delete','is_deleted',
+           'access_authorities'].any((key) => _truthy(raw[key]))) continue;
+      final t = title as String, a = artist as String;
+      final name = _norm(a) + '\u0000' + _norm(t);
+      if (ids.contains(id) || names.contains(name)) continue;
+      ids.add(id); names.add(name);
+      results.add(AudiusTrack._(id, t.trim(), a.trim(), genre));
+    }
+    return results;
+  }
+
+  Future<List<AudiusTrack>> trending(String genre) async {
+    if (!genres.contains(genre)) throw ArgumentError.value(genre);
+    final request = http.Request('GET', Uri.https('api.audius.co','/v1/tracks/trending',
+      {'genre':genre,'time':'week','limit':'20'}))
+      ..followRedirects = false
+      ..headers['Accept'] = 'application/json';
+    final response = await _client.send(request).timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) {
+      await response.stream.listen(null).cancel();
+      throw StateError('Audius HTTP ' + response.statusCode.toString());
+    }
+    final bytes = BytesBuilder(copy:false);
+    await for (final chunk in response.stream.timeout(const Duration(seconds: 15))) {
+      if (bytes.length + chunk.length > maxBytes) throw const FormatException('Audius response too large');
+      bytes.add(chunk);
+    }
+    return parse(jsonDecode(utf8.decode(bytes.takeBytes())), genre);
+  }
+
+  void close() => _client.close();
+}
