@@ -135,13 +135,14 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
       if(player.error!=null)Text(player.error!),
       const Divider(),Text('Следующие треки',style:Theme.of(context).textTheme.titleLarge),
       for(var i=player.index+1;i<player.audiusTracks.length;i++)
-        ListTile(key:ValueKey(player.audiusTracks[i].id),leading:const Icon(Icons.cloud),
-          title:Text(player.audiusTracks[i].title),subtitle:Text(player.audiusTracks[i].artist),
-          onTap:()=>player.skipToQueueItem(i),trailing:IconButton(
-            tooltip:'Убрать из очереди',icon:const Icon(Icons.close),
-            onPressed:()=>player.removeUpcomingAudius(player.audiusTracks[i].id))),
+        onlineUpcoming(i,player.audiusTracks[i]),
     ]),
   );
+
+  Widget onlineUpcoming(int i,AudiusTrack track)=>ListTile(key:ValueKey(track.id),leading:const Icon(Icons.cloud),
+    title:Text(track.title),subtitle:Text(track.artist),
+    onTap:(){if(i<player.audiusTracks.length&&player.audiusTracks[i].id==track.id)player.skipToQueueItem(i);},
+    trailing:IconButton(tooltip:'Убрать из очереди',icon:const Icon(Icons.close),onPressed:()=>player.removeUpcomingAudius(track.id)));
 
   Widget upcomingRow(int i,Track t)=>ListTile(key:ValueKey('$i:${t.id}'),
     leading:const Icon(Icons.music_note),title:Text(t.title),subtitle:Text(t.artist),
