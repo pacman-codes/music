@@ -10,6 +10,7 @@ import 'audius.dart';
 import 'audius_radio.dart';
 import 'mixed_queue.dart';
 import 'mixed_radio.dart';
+import 'online_queue_snapshot.dart';
 
 class LainPlayer extends BaseAudioHandler {
   final AndroidEqualizer? equalizer;
@@ -98,7 +99,7 @@ class LainPlayer extends BaseAudioHandler {
         }
         if(audiusMode&&(engine.playing||_radioWaiting))unawaited(_refillAudius());
         if(mixedMode&&(engine.playing||_mixedWaiting))unawaited(_refillMixed());
-        if(!_restored&&(current!=null||waveMode!=null)){
+        if(!_restored&&(hasCurrent||waveMode!=null)){
           _persist();
           if(!offlineOnly){unawaited(_poll());unawaited(_refill());unawaited(_warm());}
         }
@@ -122,6 +123,18 @@ class LainPlayer extends BaseAudioHandler {
     final data=await journal!.readQueue();
     if(data!=null){
       try{
+        if(data['version']==2){
+          final snapshot=OnlineQueueSnapshot.decode(data);
+          _resetAudiusRadio();tracks.clear();audiusTracks.clear();mixedTracks.clear();preparing.clear();
+          if(snapshot.mode=='mixed'){mixedTracks.addAll(snapshot.entries);}
+          else{audiusTracks.addAll(snapshot.entries.map((e)=>e.online!));}
+          index=snapshot.index;offlineOnly=false;waveMode=null;
+          _restored=true;_finished=false;_resumePosition=snapshot.position;
+          _playId='';_listened=0;_started=false;
+          final local=current;
+          mediaItem.add(local!=null?item(local):audiusItem(audiusCurrent!));_syncQueue();
+          return;
+        }
         final rows=client.rows(data['tracks']).where((t)=>t.id>0&&t.playable).take(1000).toList();
         final idx=data['index'] as int;
         if(idx>=0&&idx<rows.length){
@@ -184,8 +197,14 @@ class LainPlayer extends BaseAudioHandler {
   int get displayedPosition=>_restored?_resumePosition:engine.position.inMilliseconds;
   void _persist(){
     final j=journal;
-    if(j==null||mixedMode)return;
-    unawaited(j.saveQueue(List.of(tracks),audiusMode?-1:index,audiusMode?0:displayedPosition,waveMode,offline:offlineOnly,
+    if(j==null)return;
+    if(mixedMode||audiusMode){
+      if(!hasCurrent)return;
+      final entries=mixedMode?List<MixedEntry>.of(mixedTracks):audiusTracks.map(MixedEntry.online).toList();
+      unawaited(j.saveOnlineQueue(mixedMode?'mixed':'audius',entries,index,displayedPosition,finished:_finished).catchError((Object _){}));
+      return;
+    }
+    unawaited(j.saveQueue(List.of(tracks),index,displayedPosition,waveMode,offline:offlineOnly,
       finished:_finished).catchError((Object _){}));
   }
   Future<void> startOffline(List<Track> list,{int initial=0})async{
@@ -321,14 +340,14 @@ class LainPlayer extends BaseAudioHandler {
     index=-1;mediaItem.add(null);_syncQueue();
     await _loadMixed(0);
   });
-  Future<void> _loadMixed(int next)async{
+  Future<void> _loadMixed(int next,{int position=0})async{
     if(next<0||next>=mixedTracks.length)return;
     await engine.stop();
     index=next;_mixedWaiting=false;_finished=false;_restored=false;_resumePosition=0;
     if(_mixedRadio!=null&&index>30){mixedTracks.removeRange(0,index-10);index=10;_syncQueue();}
     final entry=mixedTracks[index];
-    if(entry.local!=null){await _loadLocalSource(entry.local!,0);}
-    else{_playId='';_listened=0;_started=false;await _loadOnlineSource(entry.online!);}
+    if(entry.local!=null){await _loadLocalSource(entry.local!,position);}
+    else{_playId='';_listened=0;_started=false;await _loadOnlineSource(entry.online!,position:position);}
     unawaited(_refillMixed());
   }
   Future<void> _refillMixed()async{
@@ -370,27 +389,28 @@ class LainPlayer extends BaseAudioHandler {
     index=-1;mediaItem.add(null);_syncQueue();
     await _loadAudius(planned.initial);
   });
-  Future<void> _loadAudius(int next)async{
+  Future<void> _loadAudius(int next,{int position=0})async{
     if(next<0||next>=audiusTracks.length)return;
     await engine.stop();
     index=next;_radioWaiting=false;_finished=false;_restored=false;_resumePosition=0;
     if(_radio!=null&&index>30){audiusTracks.removeRange(0,index-10);index=10;_syncQueue();}
-    await _loadOnlineSource(audiusTracks[index]);
+    await _loadOnlineSource(audiusTracks[index],position:position);
     unawaited(_refillAudius());
   }
-  Future<void> _loadOnlineSource(AudiusTrack t)async{
+  Future<void> _loadOnlineSource(AudiusTrack t,{int position=0})async{
     _playId=_newId();_listened=0;_lastProgress=0;_started=false;_lastPosition=0;_lastTick=_clock.elapsedMilliseconds;
     final tag=audiusItem(t);
     mediaItem.add(tag);
     final generation=_generation;
     try{
-      await engine.setAudioSource(AudioSource.uri(t.streamUri,tag:tag))
+      await engine.setAudioSource(AudioSource.uri(t.streamUri,tag:tag),initialPosition:Duration(milliseconds:position))
         .timeout(const Duration(seconds:25));
     }catch(_){
       _finished=true;
       try{await engine.stop();}catch(_){}
       throw const FormatException('Audius stream unavailable');
     }
+    _lastPosition=position;_lastTick=_clock.elapsedMilliseconds;
     unawaited(engine.play().catchError((Object _){
       if(generation==_generation&&audiusCurrent?.id==t.id){
         error='Поток Audius недоступен';changed();
@@ -483,9 +503,10 @@ class LainPlayer extends BaseAudioHandler {
     if(waveMode!=null){unawaited(_refill());}
   }
   @override Future<void> play()=>_serial(()async{
-    if(mixedMode){if(_mixedWaiting&&_mixedRadio!=null){unawaited(_refillMixed());return;}if(_finished||engine.processingState==ProcessingState.idle){await _loadMixed(index);return;}unawaited(engine.play().catchError((Object _){error='Аудио недоступно';changed();}));return;}
+    if(mixedMode){if(_restored){await _resumeOnlineQueue(mixed:true);return;}if(_mixedWaiting&&_mixedRadio!=null){unawaited(_refillMixed());return;}if(_finished||engine.processingState==ProcessingState.idle){await _loadMixed(index);return;}unawaited(engine.play().catchError((Object _){error='Аудио недоступно';changed();}));return;}
     if(audiusMode){
       if(audiusCurrent==null)return;
+      if(_restored){await _resumeOnlineQueue(mixed:false);return;}
       if(_radioWaiting&&_radio!=null){unawaited(_refillAudius());return;}
       if(_finished||engine.processingState==ProcessingState.idle){await _loadAudius(index);return;}
       unawaited(engine.play().catchError((Object _){error='Поток Audius недоступен';changed();}));return;
@@ -496,6 +517,17 @@ class LainPlayer extends BaseAudioHandler {
     if(engine.processingState==ProcessingState.idle){await _load(index);return;}
     unawaited(engine.play().catchError((Object _){error='Аудио недоступно';changed();}));
   });
+  Future<void> _resumeOnlineQueue({required bool mixed})async{
+    final position=_resumePosition;
+    try{
+      if(mixed){await _loadMixed(index,position:position);}
+      else{await _loadAudius(index,position:position);}
+    }catch(_){
+      // A temporary network error must not discard the restored position.
+      _restored=true;_finished=false;_resumePosition=position;
+      rethrow;
+    }
+  }
   @override Future<void> pause()=>_serial(()async{
     _radioWaiting=false;_mixedWaiting=false;
     await engine.pause();
