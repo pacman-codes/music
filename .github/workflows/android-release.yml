@@ -16,6 +16,9 @@ on:
         type: string
 permissions:
   contents: read
+concurrency:
+  group: lain-android-production-release
+  cancel-in-progress: false
 jobs:
   signed-apk:
     if: github.ref == 'refs/heads/main'
@@ -42,6 +45,28 @@ jobs:
           NOTES: ${{ inputs.notes }}
         run: |
           python3 -c 'import os,re; v,c,n=(os.environ[k] for k in ("VERSION","CODE","NOTES")); assert re.fullmatch(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}",v); assert re.fullmatch(r"[1-9][0-9]{0,9}",c) and 2<=int(c)<=2100000000; assert len(n)<=2000'
+      - name: Verify configured permanent key before building
+        env:
+          LAIN_KEYSTORE_B64: ${{ secrets.LAIN_ANDROID_KEYSTORE_B64 }}
+          LAIN_STORE_PASSWORD: ${{ secrets.LAIN_ANDROID_STORE_PASSWORD }}
+          LAIN_KEY_ALIAS: ${{ secrets.LAIN_ANDROID_KEY_ALIAS }}
+          LAIN_CERT_SHA256: ${{ vars.LAIN_ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$(mktemp)"
+          cert="$(mktemp)"
+          trap 'rm -f "$key" "$cert"' EXIT
+          test -n "$LAIN_KEYSTORE_B64"
+          test -n "$LAIN_STORE_PASSWORD"
+          test -n "$LAIN_KEY_ALIAS"
+          test -n "$LAIN_CERT_SHA256"
+          printf '%s' "$LAIN_KEYSTORE_B64" | base64 --decode > "$key"
+          keytool -exportcert -keystore "$key" -storepass:env LAIN_STORE_PASSWORD -alias "$LAIN_KEY_ALIAS" -file "$cert" >/dev/null
+          expected="$(printf '%s' "$LAIN_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          actual="$(sha256sum "$cert" | cut -d' ' -f1)"
+          test "$actual" = "$expected"
+          echo "Release key certificate matches the configured fingerprint."
       - run: python3 tool/bootstrap.py
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
