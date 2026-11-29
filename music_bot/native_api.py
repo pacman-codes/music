@@ -17,6 +17,7 @@ from music_bot.native_playback import NativePlayback
 from music_bot.native_media import MediaProcessor
 from music_bot.native_embeddings import Embeddings
 from music_bot.native_sync import install_sync
+from music_bot.native_updates import install_updates
 from music_bot.native_audius_taste import install_audius_taste
 from music_bot.native_prefetch import Prefetch, configured_hosts
 from music_bot.selection import select_wave_batch
@@ -80,6 +81,7 @@ def create_app(root: Path | None = None, catalog=None):
         return device
 
     auth = Depends(owner)
+    install_updates(app,root,auth)
 
     @app.middleware("http")
     async def headers(request,call_next):
