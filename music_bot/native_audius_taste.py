@@ -1,5 +1,6 @@
 """Private, provider-specific taste data; never creates local audio records."""
 from typing import Literal
+from music_bot.audius_genres import AudiusGenre
 from fastapi import HTTPException, Query
 from pydantic import BaseModel, Field
 import re
@@ -15,7 +16,7 @@ MAX_REACTIONS = 10000
 class AudiusReaction(BaseModel):
     title: str = Field(min_length=1,max_length=250)
     artist: str = Field(min_length=1,max_length=250)
-    genre: Literal["Drum & Bass","Jungle","Dubstep","Experimental"]
+    genre: AudiusGenre
     status: Literal["add","maybe","never","later","interesting"]
 
 
@@ -23,7 +24,7 @@ class AudiusCandidate(BaseModel):
     id: str = Field(pattern=r"^[A-Za-z0-9]{1,32}$")
     title: str = Field(min_length=1,max_length=250)
     artist: str = Field(min_length=1,max_length=250)
-    genre: Literal["Drum & Bass","Jungle","Dubstep","Experimental"]
+    genre: AudiusGenre
 
 
 class AudiusCandidates(BaseModel):
@@ -50,7 +51,7 @@ def install_audius_taste(app, db, auth):
         return rank_candidates(candidates,reactions,prefs["artist_affinity"],recent_signals(db))
 
     @app.get("/v1/audius/reactions",dependencies=[auth])
-    def reactions(genre: Literal["Drum & Bass","Jungle","Dubstep","Experimental"] | None = None,
+    def reactions(genre: AudiusGenre | None = None,
                   offset: int = Query(0,ge=0,le=MAX_REACTIONS), ids: str | None = Query(None,max_length=659)):
         if ids is not None:
             selected=list(dict.fromkeys(ids.split(",")))
