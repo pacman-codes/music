@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as temp:
 manifest=ROOT/"android/app/src/main/AndroidManifest.xml"
 tree=ET.parse(manifest)
 root=tree.getroot()
-for permission in ("INTERNET","WAKE_LOCK","FOREGROUND_SERVICE","FOREGROUND_SERVICE_MEDIA_PLAYBACK","MODIFY_AUDIO_SETTINGS"):
+for permission in ("INTERNET","WAKE_LOCK","FOREGROUND_SERVICE","FOREGROUND_SERVICE_MEDIA_PLAYBACK","MODIFY_AUDIO_SETTINGS","REQUEST_INSTALL_PACKAGES"):
     name="android.permission."+permission
     if not any(n.get(a("name"))==name for n in root.findall("uses-permission")):
         root.insert(0,ET.Element("uses-permission",{a("name"):name}))
@@ -36,7 +36,16 @@ app.set(a("allowBackup"),"false")
 app.set(a("networkSecurityConfig"),"@xml/lain_network_security")
 activity=app.find("activity")
 assert activity is not None
-activity.set(a("name"),"com.ryanheise.audioservice.AudioServiceActivity")
+activity.set(a("name"),"ink.soodoo.lain.LainActivity")
+activity_source=ROOT/"android/app/src/main/kotlin/ink/soodoo/lain/LainActivity.kt"
+activity_source.parent.mkdir(parents=True,exist_ok=True)
+shutil.copyfile(ROOT/"tool/android/LainActivity.kt",activity_source)
+if not any(n.get(a("authorities"))=="ink.soodoo.lain.updates" for n in app.findall("provider")):
+    provider=ET.SubElement(app,"provider",{a("name"):"androidx.core.content.FileProvider",a("authorities"):"ink.soodoo.lain.updates",a("exported"):"false",a("grantUriPermissions"):"true"})
+    ET.SubElement(provider,"meta-data",{a("name"):"android.support.FILE_PROVIDER_PATHS",a("resource"):"@xml/lain_update_paths"})
+update_paths=ROOT/"android/app/src/main/res/xml/lain_update_paths.xml"
+update_paths.parent.mkdir(parents=True,exist_ok=True)
+update_paths.write_text('<paths xmlns:android="http://schemas.android.com/apk/res/android"><cache-path name="lain_updates" path="lain-updates/" /></paths>')
 for kind,name,action in [
     ("service","com.ryanheise.audioservice.AudioService","android.media.browse.MediaBrowserService"),
     ("receiver","com.ryanheise.audioservice.MediaButtonReceiver","android.intent.action.MEDIA_BUTTON")]:
