@@ -71,10 +71,10 @@ def test_worker_verified_model_and_priority(tmp_path):
     def extractor(path,model):
         seen.append(path.name)
         return vec(1)
-    run(tmp_path,model,digest,once=True,extractor=extractor)
+    run(tmp_path,model,digest,once=True,extractor=extractor,guard=lambda:{'ready':True})
     assert seen==[a[1]]
     assert e.status(a[0])["state"]=="ready"
-    run(tmp_path,model,digest,once=True,extractor=extractor)
+    run(tmp_path,model,digest,once=True,extractor=extractor,guard=lambda:{'ready':True})
     assert len(seen)==2 and seen[0]!=seen[1]
 
 
@@ -130,3 +130,37 @@ def test_personal_neural_shelf_negative_seeds_and_explicit_rejections(tmp_path):
         assert result["method"]=="musicnn_taste_v1"
         assert result["results"][0]["seed_title"]=="Track 0"
         assert result["results"][0]["id"]==c[0]
+
+
+def test_worker_blocks_before_claim_and_stops_after_failure(tmp_path):
+    store,tracks=assets(tmp_path)
+    model=tmp_path/"model.pb"
+    model.write_bytes(b"fixture")
+    digest=hashlib.sha256(model.read_bytes()).hexdigest()
+    e=Embeddings(store)
+    called=[]
+    def fail(path,model):
+        called.append(path)
+        raise RuntimeError("fixture failure")
+    blocked=run(tmp_path,model,digest,batch=3,extractor=fail,guard=lambda:{"ready":False})
+    assert blocked["state"]=="blocked" and blocked["attempted"]==0
+    assert e.model() is None
+    with store.library.con() as con:
+        assert con.execute("SELECT COUNT(*) FROM native_embeddings").fetchone()[0]==0
+    result=run(tmp_path,model,digest,batch=3,extractor=fail,guard=lambda:{"ready":True})
+    assert result["state"]=="failed" and result["attempted"]==1 and result["failed"]==1
+    assert len(called)==1 and e.model() is None
+
+
+def test_worker_rechecks_memory_between_claims(tmp_path,monkeypatch):
+    store,tracks=assets(tmp_path)
+    model=tmp_path/"model.pb"
+    model.write_bytes(b"fixture")
+    digest=hashlib.sha256(model.read_bytes()).hexdigest()
+    checks=iter([True,True,False])
+    monkeypatch.setattr("music_bot.native_embedding_worker.time.sleep",lambda _:None)
+    result=run(tmp_path,model,digest,batch=3,extractor=lambda p,m:vec(1),
+               guard=lambda:{"ready":next(checks)})
+    assert result["state"]=="blocked"
+    assert result["attempted"]==result["completed"]==1
+    assert Embeddings(store).model()==digest
