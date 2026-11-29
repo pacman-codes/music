@@ -1,0 +1,47 @@
+name: lain-neural-smoke
+on:
+  pull_request:
+    paths:
+      - 'music_bot/native_embedding*.py'
+      - 'pyproject.toml'
+      - 'Dockerfile'
+      - '.github/workflows/neural.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inference:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch official model for private noncommercial smoke test
+        run: |
+          mkdir -p "$RUNNER_TEMP/lain-model"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 10485760 \
+            https://essentia.upf.edu/models/feature-extractors/musicnn/msd-musicnn-1.pb \
+            -o "$RUNNER_TEMP/lain-model/msd-musicnn-1.pb"
+          chmod a+r "$RUNNER_TEMP/lain-model/msd-musicnn-1.pb"
+      - name: Build isolated neural image
+        run: docker build --build-arg LAIN_WITH_NEURAL=true -t lain-neural-smoke .
+      - name: Extract a real embedding from synthetic audio within resource limits
+        run: |
+          docker run --rm --network none --memory 1024m --cpus .75 --pids-limit 64 \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --tmpfs /tmp:size=16m,mode=1777 \
+            -v "$RUNNER_TEMP/lain-model:/models:ro" \
+            -e OMP_NUM_THREADS=1 -e OPENBLAS_NUM_THREADS=1 \
+            -e TF_NUM_INTRAOP_THREADS=1 -e TF_NUM_INTEROP_THREADS=1 \
+            -e CUDA_VISIBLE_DEVICES=-1 lain-neural-smoke python -c '
+          import hashlib, subprocess, math
+          from pathlib import Path
+          from music_bot.native_embedding_worker import infer
+          from music_bot.native_embeddings import verify_model
+          model=Path("/models/msd-musicnn-1.pb")
+          verify_model(model,hashlib.sha256(model.read_bytes()).hexdigest())
+          audio=Path("/tmp/synthetic.flac")
+          subprocess.run(["ffmpeg","-v","error","-f","lavfi","-i","sine=frequency=220:sample_rate=44100","-t","10","-c:a","flac",str(audio)],check=True,timeout=20)
+          values=infer(audio,model)
+          assert len(values)==200 and abs(sum(v*v for v in values)-1)<1e-5
+          print("Real MusiCNN embedding validated: 200 normalized values")
+          '
