@@ -1,3 +1,5 @@
+import 'dart:io';
+import 'android_updates.dart';
 import 'neural_taste_page.dart';
 import 'track_artwork.dart';
 import 'dart:async';
@@ -415,6 +417,7 @@ class _HomeState extends State<Home>{
       const Text('Вес предпочтения — внутренний коэффициент, не процент совпадения.'),
       const SizedBox(height:20),
     ],
+    if(Platform.isAndroid)ListTile(leading:const Icon(Icons.system_update),title:const Text('Обновления LAIN'),subtitle:const Text('Проверить новую версию'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AndroidUpdatePage(api:api)))),
     ListTile(leading:const Icon(Icons.graphic_eq),title:const Text('По звучанию'),subtitle:const Text('Нейроподборка локальной музыки'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>NeuralTastePage(api:api,player:player)))),
     ListTile(leading:const Icon(Icons.bar_chart),title:const Text('Статистика прослушивания'),subtitle:const Text('Время, треки и исполнители'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>ListeningSummaryPage(api:api)))),
     Text('Настройки Волны',style:Theme.of(context).textTheme.titleLarge),
