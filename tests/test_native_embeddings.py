@@ -97,3 +97,36 @@ def test_neural_api_fallback_and_auth(tmp_path):
         assert [x["id"] for x in result["results"]]==[b[0]]
         e.deactivate()
         assert client.get(path+"/similar",headers=h).json()["method"]=="acoustic_descriptors_v1"
+
+
+def test_personal_neural_shelf_negative_seeds_and_explicit_rejections(tmp_path):
+    store,tracks=assets(tmp_path)
+    a,b,c,d=tracks
+    e=Embeddings(store)
+    assert e.personal()["state"]=="disabled"
+    model="d"*64
+    e.activate(model)
+    assert e.personal()["state"]=="needs_analysis"
+    for (_,sha),v in zip(tracks,[vec(1),vec(1,.1),vec(1,.4),vec(0,1)]):
+        e.put(sha,model,v)
+    assert e.personal()["state"]=="needs_feedback"
+    store.library.set_track_verdict(a[0],"add")
+    base=e.affinity()[c[0]]
+    store.library.set_track_verdict(b[0],"never")
+    profile=e.personal()
+    assert profile["state"]=="ready"
+    assert profile["positive_seeds"]==1
+    assert profile["negative_seeds"]==1
+    assert e.affinity()[c[0]]<base
+    assert [r["id"] for r in profile["results"]]==[c[0]]
+    assert profile["results"][0]["seed_id"]==a[0]
+    with TestClient(create_app(tmp_path)) as client:
+        path="/v1/neural/for-you"
+        assert client.get(path).status_code==401
+        code=store.issue_pairing()
+        token=client.post("/v1/pair",json={"code":code,"label":"Phone"}).json()["token"]
+        h={"Authorization":"Bearer "+token}
+        result=client.get(path,headers=h).json()
+        assert result["method"]=="musicnn_taste_v1"
+        assert result["results"][0]["seed_title"]=="Track 0"
+        assert result["results"][0]["id"]==c[0]
