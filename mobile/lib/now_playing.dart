@@ -91,6 +91,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
         ])));
       if(status==null||!mounted||player.api!=api)return;
       await taste.save(track,status=='clear'?null:status);
+      if(status=='never'||status=='interesting'||status=='later')await player.removeUpcomingAudius(track.id);
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Оценка сохранена')));
     }catch(_){
       if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Не удалось сохранить оценку Audius')));
@@ -109,7 +110,9 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
       const SizedBox(height:20),
       Text(track.title,style:Theme.of(context).textTheme.headlineMedium),
       Text(track.artist,style:Theme.of(context).textTheme.titleMedium),
-      const Text('Audius · онлайн, без офлайн-файла'),
+      Text(player.audiusRadioActive?'Audius · персональная онлайн-волна':'Audius · онлайн, без офлайн-файла'),
+      if(player.radioLoading)const Text('Пополняем очередь…'),
+      if(player.radioStatus!=null)Text(player.radioStatus!),
       StreamBuilder<Duration>(stream:player.engine.positionStream,builder:(context,snapshot){
         final duration=player.engine.duration?.inMilliseconds??0;
         final pos=player.displayedPosition.clamp(0,duration).toDouble();
