@@ -7,6 +7,7 @@ import 'api.dart';
 import 'cache.dart';
 import 'player.dart';
 import 'catalog.dart';
+import 'audius_page.dart';
 import 'offline_page.dart';
 import 'now_playing.dart';
 import 'audio_insight.dart';
@@ -248,7 +249,7 @@ class _HomeState extends State<Home>{
     await Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>StoragePage(player:player)));
   }
   Future<void> showNowPlaying()async{
-    if(player.current==null)return;
+    if(!player.hasCurrent)return;
     await Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>NowPlayingPage(player:player,feedback:feedback,download:downloadTracks)));
   }
   Future<void> downloadPlaylist()async{
@@ -273,10 +274,14 @@ class _HomeState extends State<Home>{
       const SizedBox(height:8),
       FilledButton.icon(onPressed:player.busy?null:()=>player.startWave(mode),icon:const Icon(Icons.play_arrow),label:const Text('Слушать')),
     ]))),
+    ListTile(leading:const Icon(Icons.headphones),title:const Text('Онлайн-открытия'),subtitle:const Text('Audius · потоковая очередь'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:player)))),
     ListTile(leading:const Icon(Icons.download_done),title:const Text('Скачанная музыка'),subtitle:Text('${player.cache?.downloads.length??0} треков'),onTap:showOffline),
     if(player.preparing.isNotEmpty)ListTile(leading:const Icon(Icons.cloud_download),title:Text('Сервер готовит: ${player.preparing.length}')),
     Text('Очередь',style:Theme.of(context).textTheme.titleLarge),
-    if(player.tracks.isEmpty)const ListTile(title:Text('Пока пусто')),
+    if(player.tracks.isEmpty&&!player.audiusMode)const ListTile(title:Text('Пока пусто')),
+    if(player.audiusMode)const ListTile(leading:Icon(Icons.cloud),title:Text('Онлайн-очередь Audius')),
+    for(var i=0;i<player.audiusTracks.length;i++)
+      ListTile(selected:i==player.index,leading:Icon(i==player.index?Icons.equalizer:Icons.cloud),title:Text(player.audiusTracks[i].title),subtitle:Text(player.audiusTracks[i].artist),onTap:()=>player.skipToQueueItem(i)),
     for(var i=0;i<player.tracks.length;i++)
       ListTile(selected:i==player.index,leading:Icon(i==player.index?Icons.equalizer:Icons.music_note),title:Text(player.tracks[i].title),
         subtitle:Text(player.tracks[i].artist),onTap:()=>player.skipToQueueItem(i),trailing:IconButton(icon:const Icon(Icons.more_horiz),onPressed:()=>feedback(player.tracks[i]))),
@@ -431,10 +436,11 @@ class _HomeState extends State<Home>{
   ]);
   Widget playerBar(){
     final t=player.current;
-    if(t==null)return const SizedBox.shrink();
+    final online=player.audiusCurrent;
+    if(t==null&&online==null)return const SizedBox.shrink();
     return Material(color:const Color(0xff29243a),child:Padding(padding:const EdgeInsets.all(8),child:Column(mainAxisSize:MainAxisSize.min,children:[
       Row(children:[
-        Expanded(child:ListTile(dense:true,title:Text(t.title,maxLines:1,overflow:TextOverflow.ellipsis),subtitle:Text(t.artist),onTap:showNowPlaying)),
+        Expanded(child:ListTile(dense:true,title:Text(t?.title??online!.title,maxLines:1,overflow:TextOverflow.ellipsis),subtitle:Text(t?.artist??(online!.artist+' · Audius')),onTap:showNowPlaying)),
         IconButton(onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous)),
         IconButton(onPressed:player.busy?null:player.engine.playing?player.pause:player.play,icon:Icon(player.engine.playing?Icons.pause_circle_filled:Icons.play_circle_fill,size:34)),
         IconButton(onPressed:player.busy?null:player.skipToNext,icon:const Icon(Icons.skip_next)),
