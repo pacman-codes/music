@@ -19,6 +19,9 @@ def test_audius_reactions_are_private_durable_and_not_local_audio(tmp_path):
         assert client.put(url+"/abc",headers=h,json=payload).status_code==200
         assert client.get(url,headers=h2).json()["results"][0]["status"]=="add"
         assert client.get(url,params={"genre":"Dubstep"},headers=h).json()["results"]==[]
+        assert len(client.get(url,params={"ids":"abc,xyz,abc"},headers=h).json()["results"])==1
+        assert client.get(url,params={"ids":"xyz"},headers=h).json()["results"]==[]
+        assert client.get(url,params={"ids":"abc,bad-id"},headers=h).status_code==422
         assert client.put(url+"/abc",headers=h,json={**payload,"status":"never"}).status_code==200
         assert client.put(url+"/bad-id",headers=h,json=payload).status_code==422
         assert client.put(url+"/abc",headers=h,json={**payload,"status":"bad"}).status_code==422
