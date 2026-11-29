@@ -11,6 +11,7 @@ def test_audius_reactions_are_private_durable_and_not_local_audio(tmp_path):
     url="/v1/audius/reactions"
     with TestClient(create_app(tmp_path)) as client:
         assert client.get(url).status_code==401
+        assert client.post("/v1/audius/recommend",json={"candidates":[]}).status_code==401
         assert client.put(url+"/abc",json=payload).status_code==401
         first=client.post("/v1/pair",json={"code":store.issue_pairing(),"label":"Android"}).json()
         second=client.post("/v1/pair",json={"code":store.issue_pairing(),"label":"Other device"}).json()
@@ -18,6 +19,12 @@ def test_audius_reactions_are_private_durable_and_not_local_audio(tmp_path):
         h2={"Authorization":"Bearer "+second["token"]}
         assert client.put(url+"/abc",headers=h,json=payload).status_code==200
         assert client.get(url,headers=h2).json()["results"][0]["status"]=="add"
+        candidates=[{"id":"new","title":"New","artist":"Artist","genre":"Jungle"}]
+        ranked=client.post("/v1/audius/recommend",headers=h2,json={"candidates":candidates})
+        assert ranked.status_code==200
+        assert ranked.json()["results"][0]["id"]=="new"
+        assert "positive_artist_reactions" in ranked.json()["results"][0]["reasons"]
+        assert client.post("/v1/audius/recommend",headers=h,json={"candidates":candidates*81}).status_code==422
         assert client.get(url,params={"genre":"Dubstep"},headers=h).json()["results"]==[]
         assert len(client.get(url,params={"ids":"abc,xyz,abc"},headers=h).json()["results"])==1
         assert client.get(url,params={"ids":"xyz"},headers=h).json()["results"]==[]
