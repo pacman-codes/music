@@ -83,7 +83,7 @@ class LainPlayer extends BaseAudioHandler {
   Future<void> _serial(Future<void> Function() task){
     final next=_tail.then((_)async{
       busy=true;changed();
-      try{await task();error=null;}catch(e){error=e is ApiError?e.toString():'Не удалось выполнить действие';}
+      try{await task();error=null;}catch(e){error=e is ApiError?e.toString():e is FormatException&&e.message=='Audius stream unavailable'?'Поток Audius недоступен. Попробуй следующий трек.':e is FormatException&&e.message=='Switch to local playback first'?'Сначала включи локальную музыку.':'Не удалось выполнить действие';}
       finally{busy=false;_publish();_persist();}
     });
     _tail=next;
@@ -272,15 +272,13 @@ class LainPlayer extends BaseAudioHandler {
   /// a public provider ID as a local DB track or pass LAIN headers to Audius.
   Future<void> startAudius(List<AudiusTrack> list,{int initial=0})=>_serial(()async{
     if(api==null||list.isEmpty)throw const ApiError(404);
-    final target=list[initial.clamp(0,list.length-1).toInt()].id;
-    final seen=<String>{};
-    final ready=list.where((t)=>seen.add(t.id)).take(80).toList();
+    final planned=AudiusQueue.build(list,initial:initial);
     _finish('stop');await engine.stop();
     _generation++;waveMode=null;preparing.clear();offlineOnly=false;
     _restored=false;_resumePosition=0;_playId='';_started=false;_listened=0;
-    tracks.clear();audiusTracks..clear()..addAll(ready);
+    tracks.clear();audiusTracks..clear()..addAll(planned.tracks);
     index=-1;mediaItem.add(null);_syncQueue();
-    await _loadAudius(max(0,ready.indexWhere((t)=>t.id==target)));
+    await _loadAudius(planned.initial);
   });
   Future<void> _loadAudius(int next)async{
     if(next<0||next>=audiusTracks.length)return;
