@@ -274,11 +274,14 @@ class _HomeState extends State<Home>{
       const SizedBox(height:8),
       FilledButton.icon(onPressed:player.busy?null:()=>player.startWave(mode),icon:const Icon(Icons.play_arrow),label:const Text('Слушать')),
     ]))),
-    ListTile(leading:const Icon(Icons.headphones),title:const Text('Онлайн-открытия'),subtitle:const Text('Audius · потоковая очередь'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:player)))),
+    ListTile(leading:const Icon(Icons.headphones),title:const Text('Онлайн-открытия'),subtitle:const Text('Audius · онлайн-волна и смешанная подборка'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:player)))),
     ListTile(leading:const Icon(Icons.download_done),title:const Text('Скачанная музыка'),subtitle:Text('${player.cache?.downloads.length??0} треков'),onTap:showOffline),
     if(player.preparing.isNotEmpty)ListTile(leading:const Icon(Icons.cloud_download),title:Text('Сервер готовит: ${player.preparing.length}')),
     Text('Очередь',style:Theme.of(context).textTheme.titleLarge),
-    if(player.tracks.isEmpty&&!player.audiusMode)const ListTile(title:Text('Пока пусто')),
+    if(player.tracks.isEmpty&&!player.audiusMode&&!player.mixedMode)const ListTile(title:Text('Пока пусто')),
+    if(player.mixedMode)ListTile(leading:const Icon(Icons.shuffle),title:const Text('Смешанная подборка'),subtitle:Text('${player.mixedTracks.where((e)=>e.isOnline).length} онлайн · ${player.mixedTracks.where((e)=>!e.isOnline).length} из медиатеки')),
+    for(var i=0;i<player.mixedTracks.length;i++)
+      ListTile(selected:i==player.index,leading:Icon(i==player.index?Icons.equalizer:player.mixedTracks[i].isOnline?Icons.cloud:Icons.music_note),title:Text(player.mixedTracks[i].title),subtitle:Text(player.mixedTracks[i].artist+(player.mixedTracks[i].isOnline?' · Audius':' · Медиатека')),onTap:()=>player.skipToQueueItem(i)),
     if(player.audiusMode)ListTile(leading:const Icon(Icons.cloud),title:Text(player.audiusRadioActive?'Персональная онлайн-волна':'Онлайн-очередь Audius'),
       subtitle:player.radioLoading?const Text('Пополняем очередь…'):player.radioStatus!=null?Text(player.radioStatus!):null),
     for(var i=0;i<player.audiusTracks.length;i++)
