@@ -1,3 +1,4 @@
+import 'track_artwork.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'audius.dart';
@@ -196,7 +197,7 @@ class _AudiusPageState extends State<AudiusPage> {
       if(!loading&&visible.isEmpty)const Padding(padding:EdgeInsets.all(24),child:Center(child:Text('Нет подходящих треков.'))),
       for(final track in visible)
           ListTile(
-            leading: const Icon(Icons.play_circle_outline),
+            leading: TrackArtwork(urls:track.thumbnail,online:true,size:48),
             title: Text(track.title), subtitle: Text([track.artist,if(decisions[track.id]!=null)AudiusTaste.labels[decisions[track.id]]??'',if(isPersonal)...(personal?.reasons[track.id]??const <String>[]).map((reason)=>AudiusPersonal.labels[reason]).whereType<String>()].join(' · ')),
             trailing:IconButton(tooltip:'Оценить',onPressed:!tasteReady||saving?null:()=>react(track),icon:const Icon(Icons.more_vert)),
             selected: selected?.id == track.id,
