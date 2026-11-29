@@ -387,3 +387,50 @@ downloads the official model and tests real inference on generated audio
 in the limited container. It does not publish model weights or audio.
 Real VPS resource usage and music recommendation quality must still be
 measured before enabling continuous processing.
+
+
+## Optional Jamendo source on the small VPS
+
+In the mobile app open Discoveries → New music (Jamendo). Search independent
+artists and recordings, or browse a genre, then add a selected audio file
+to the server library. Once ready, the track plays locally from the server
+and participates in normal library playback and Wave. No Telegram,
+transcoding or neural inference is needed.
+
+Register your own application at https://devportal.jamendo.com/ and review
+the API terms of use. For this private noncommercial integration, set
+LAIN_JAMENDO_CLIENT_ID in the server's .env (do not commit it, send it in
+chat or print compose config). The API documentation is
+https://developer.jamendo.com/v3.0/tracks.
+
+After approved CI and deployment:
+```sh
+cd /opt/musicbot
+git pull --ff-only origin main
+# Edit .env privately; add LAIN_JAMENDO_CLIENT_ID=<your client ID>.
+docker compose config -q
+COMPOSE_PARALLEL_LIMIT=1 docker compose --profile standalone --profile prefetch build standalone standalone-prefetch
+docker compose --profile standalone --profile prefetch up -d --no-deps standalone standalone-prefetch
+docker compose exec -T standalone python -m music_bot.native_doctor --integrity
+docker stats --no-stream
+```
+
+Search returns at most 20 tracks with explicit artist download permission,
+recognized Creative Commons license, and an exact official download URL.
+Import rechecks authorization when queued and again at transfer. The worker
+uses the existing persistent queue (30 pending, one global active transfer,
+three attempts, bounded timeout, 45 MiB maximum, free disk reserve). It
+never accepts URLs from mobile clients. Only HTTPS Jamendo storage hosts
+are accepted, with bounded redirects restricted to the same official
+storage domain; an unfamiliar host fails closed. No client ID is forwarded
+to storage hosts. The provider ID, source attribution and license are
+retained and displayed on the provider page. Audio is stored unmodified.
+User must comply with the applicable license and API terms; no commercial
+use is assumed. The credential is optional; without it the source is
+disabled and existing local audio continues playing.
+
+This is not a general download service or a guarantee of matching
+MusicBrainz records. The Jamendo catalog does not cover all commercial
+artists. A real provider account and its actual storage redirect behavior
+still need live validation; CI uses mocked upstream responses. No automatic
+bulk downloading, cross-catalog identity guessing or neural processing.
