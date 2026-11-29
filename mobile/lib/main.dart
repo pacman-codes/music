@@ -279,7 +279,8 @@ class _HomeState extends State<Home>{
     if(player.preparing.isNotEmpty)ListTile(leading:const Icon(Icons.cloud_download),title:Text('Сервер готовит: ${player.preparing.length}')),
     Text('Очередь',style:Theme.of(context).textTheme.titleLarge),
     if(player.tracks.isEmpty&&!player.audiusMode)const ListTile(title:Text('Пока пусто')),
-    if(player.audiusMode)const ListTile(leading:Icon(Icons.cloud),title:Text('Онлайн-очередь Audius')),
+    if(player.audiusMode)ListTile(leading:const Icon(Icons.cloud),title:Text(player.audiusRadioActive?'Персональная онлайн-волна':'Онлайн-очередь Audius'),
+      subtitle:player.radioLoading?const Text('Пополняем очередь…'):player.radioStatus!=null?Text(player.radioStatus!):null),
     for(var i=0;i<player.audiusTracks.length;i++)
       ListTile(selected:i==player.index,leading:Icon(i==player.index?Icons.equalizer:Icons.cloud),title:Text(player.audiusTracks[i].title),subtitle:Text(player.audiusTracks[i].artist),onTap:()=>player.skipToQueueItem(i)),
     for(var i=0;i<player.tracks.length;i++)
