@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'artwork_urls.dart';
 
 class Track {
   final int id;
@@ -9,13 +10,14 @@ class Track {
   final bool playable, liked;
   final int? rating;
   final String? decision;
-  const Track(this.id,this.title,this.artist,this.playable,this.liked,this.rating,this.decision);
+  final List<String> artwork;
+  const Track(this.id,this.title,this.artist,this.playable,this.liked,this.rating,this.decision,{this.artwork=const []});
   factory Track.fromJson(Map<String,dynamic> j) => Track(
     j['id'] as int,j['title'] as String,j['artist'] as String,
-    j['playable']==true,j['liked']==true,j['rating'] as int?,j['decision'] as String?);
-  Track ready() => Track(id,title,artist,true,liked,rating,decision);
+    j['playable']==true,j['liked']==true,j['rating'] as int?,j['decision'] as String?,artwork:List.unmodifiable(ArtworkUrls.safeList(j['cover_urls'],online:false)));
+  Track ready() => Track(id,title,artist,true,liked,rating,decision,artwork:artwork);
   Map<String,dynamic> toJson()=>{'id':id,'title':title,'artist':artist,'playable':playable,
-    'liked':liked,'rating':rating,'decision':decision};
+    'liked':liked,'rating':rating,'decision':decision,if(artwork.isNotEmpty)'cover_urls':artwork};
 }
 
 class ApiError implements Exception {
