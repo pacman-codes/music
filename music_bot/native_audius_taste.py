@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 import re
 from music_bot.audius_recommend import rank_candidates
 from music_bot.taste_profile import current_context
+from music_bot.native_audius_playback import install_playback,recent_signals
 
 GENRES = ("Drum & Bass", "Jungle", "Dubstep", "Experimental")
 ID = re.compile(r"[A-Za-z0-9]{1,32}\Z")
@@ -30,6 +31,7 @@ class AudiusCandidates(BaseModel):
 
 
 def install_audius_taste(app, db, auth):
+    install_playback(app,db,auth)
     with db.con() as con:
         con.execute("""CREATE TABLE IF NOT EXISTS native_audius_reactions(
             provider_id TEXT PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL,
@@ -45,7 +47,7 @@ def install_audius_taste(app, db, auth):
             reactions=[dict(row) for row in con.execute(
                 "SELECT provider_id AS id,title,artist,genre,status FROM native_audius_reactions")]
         _,_,_,_,prefs=current_context(db)
-        return rank_candidates(candidates,reactions,prefs["artist_affinity"])
+        return rank_candidates(candidates,reactions,prefs["artist_affinity"],recent_signals(db))
 
     @app.get("/v1/audius/reactions",dependencies=[auth])
     def reactions(genre: Literal["Drum & Bass","Jungle","Dubstep","Experimental"] | None = None,
