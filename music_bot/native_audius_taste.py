@@ -25,7 +25,16 @@ def install_audius_taste(app, db, auth):
 
     @app.get("/v1/audius/reactions",dependencies=[auth])
     def reactions(genre: Literal["Drum & Bass","Jungle","Dubstep","Experimental"] | None = None,
-                  offset: int = Query(0,ge=0,le=MAX_REACTIONS)):
+                  offset: int = Query(0,ge=0,le=MAX_REACTIONS), ids: str | None = Query(None,max_length=659)):
+        if ids is not None:
+            selected=list(dict.fromkeys(ids.split(",")))
+            if len(selected)>20 or any(not ID.fullmatch(x) for x in selected):
+                raise HTTPException(422,"Invalid track IDs")
+            with db.con() as con:
+                marks=",".join("?" for _ in selected)
+                rows=con.execute(f"""SELECT provider_id AS id,title,artist,genre,status,updated_at
+                    FROM native_audius_reactions WHERE provider_id IN ({marks})""",selected).fetchall()
+            return {"results":[dict(row) for row in rows],"has_more":False}
         with db.con() as con:
             rows=con.execute("""SELECT provider_id AS id,title,artist,genre,status,updated_at
                 FROM native_audius_reactions WHERE (? IS NULL OR genre=?)
