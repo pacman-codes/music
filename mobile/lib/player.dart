@@ -59,7 +59,12 @@ class LainPlayer extends BaseAudioHandler {
     engine.playerStateStream.listen((state){
       _publish();
       if(state.processingState==ProcessingState.completed&&!busy&&!_finished&&hasCurrent){
-        unawaited(_serial(()=>_advance('complete')));
+        final generation=_generation,position=index;
+        unawaited(_serial(()async{
+          if(generation==_generation&&position==index&&engine.processingState==ProcessingState.completed){
+            await _advance('complete');
+          }
+        }));
       }
     });
     engine.durationStream.listen((d){
