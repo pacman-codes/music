@@ -9,6 +9,23 @@ Map<String,dynamic> row(String id, {String title='Track', String genre='Jungle'}
   {'id':id,'title':title,'user':{'name':'Artist'},'genre':genre,'is_streamable':true};
 
 void main() {
+  test('online queue is bounded, deduplicated and preserves selected source ID', () {
+    final rows=<AudiusTrack>[];
+    for(var block=0;block<5;block++){
+      rows.addAll(AudiusDiscovery.parse({'data':[
+        for(var i=0;i<20;i++)row('a${block}b$i',title:'Track $block $i'),
+      ]},'Jungle'));
+    }
+    final plan=AudiusQueue.build([rows.first,...rows],initial:100);
+    expect(plan.tracks.length,80);
+    expect(plan.tracks.map((t)=>t.id).toSet().length,80);
+    expect(plan.tracks[plan.initial].id,rows.last.id);
+    expect(()=>AudiusQueue.build([]),throwsArgumentError);
+    final second=AudiusQueue.build([rows.first,rows.first,rows[1]],initial:2);
+    expect(second.initial,1);
+    expect(second.tracks.length,2);
+  });
+
   test('taste ranking hides rejected tracks and preserves unknown ordering', () {
     final rows=AudiusDiscovery.parse({'data':[
       row('abc',title:'One'),row('def',title:'Two'),row('ghi',title:'Three'),
