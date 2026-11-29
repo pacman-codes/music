@@ -1,0 +1,42 @@
+name: lain-android-release-candidate
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/android-release-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: python3 tool/bootstrap.py
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
+      - run: flutter build apk --release --build-name 0.2.0 --build-number 2
+      - name: Prepare candidate for owner-local signing
+        run: |
+          set -euo pipefail
+          mkdir -p build/candidate
+          cp build/app/outputs/flutter-apk/app-release.apk build/candidate/LAIN-candidate.apk
+          sha256sum build/candidate/LAIN-candidate.apk
+          printf 'LAIN 0.2.0 (2)\nCommit: %s\nCandidate only. Verify and sign with your permanent key before installation or publication.\n' "$GITHUB_SHA" > build/candidate/README.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LAIN-0.2.0-candidate-NOT-FOR-INSTALLATION
+          path: mobile/build/candidate/
+          if-no-files-found: error
