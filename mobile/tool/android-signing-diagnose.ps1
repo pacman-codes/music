@@ -2,7 +2,9 @@
 # Requires Android SDK platform-tools/build-tools and authorized USB debugging.
 param(
     [string]$Serial,
-    [string]$CandidateApk
+    [string]$CandidateApk,
+    [string]$Keystore,
+    [string]$KeyAlias
 )
 $ErrorActionPreference = 'Stop'
 $root = @($env:ANDROID_SDK_ROOT,$env:ANDROID_HOME,"$env:LOCALAPPDATA\Android\Sdk") |
@@ -39,6 +41,19 @@ try {
     Write-Output "INSTALLED_SIGNER_SHA256=$fingerprint"
     $packageInfo = & $adb @adbArgs shell dumpsys package ink.soodoo.lain
     $packageInfo | Select-String '^\s*(versionCode|versionName)=' | ForEach-Object { $_.Line.Trim() }
+    if ($Keystore) {
+        if (-not $KeyAlias) { throw 'Specify -KeyAlias with -Keystore.' }
+        $keytool = Get-Command keytool -ErrorAction Stop
+        $cert = Join-Path $temp 'local-cert.der'
+        # keytool requests the password interactively; never print or pass it as an argument.
+        & $keytool.Source -exportcert -keystore ((Resolve-Path $Keystore).Path) -alias $KeyAlias -file $cert
+        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $cert)) { throw 'Unable to export certificate.' }
+        $local = (Get-FileHash -LiteralPath $cert -Algorithm SHA256).Hash.ToLowerInvariant()
+        Write-Output "LOCAL_KEYSTORE_CERT_SHA256=$local"
+        if ($local -eq $fingerprint) { Write-Output 'LOCAL_KEYSTORE_SIGNER_MATCH=yes' }
+        else { Write-Output 'LOCAL_KEYSTORE_SIGNER_MATCH=no' }
+        Write-Output 'Certificate comparison alone does not prove that the private signing key is available.'
+    }
     if ($CandidateApk) {
         $candidate = Get-Fingerprint ((Resolve-Path $CandidateApk).Path)
         Write-Output "CANDIDATE_SIGNER_SHA256=$candidate"
