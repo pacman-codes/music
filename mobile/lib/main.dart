@@ -122,7 +122,25 @@ class Home extends StatefulWidget{
   @override State<Home> createState()=>_HomeState();
 }
 
-class _HomeState extends State<Home>{
+class _HomeState extends State<Home> with WidgetsBindingObserver{
+  final updateGate=UpdateCheckGate();
+  AndroidUpdateCheck? pendingUpdate;
+  int? dismissedUpdate;
+  bool updatePageOpen=false;
+  Future<void> checkUpdateInForeground()async{
+    if(!Platform.isAndroid||updatePageOpen)return;
+    final result=await updateGate.run(()=>checkAndroidUpdate(api));
+    if(mounted&&result!=null)setState(()=>pendingUpdate=result.release==null?null:result);
+  }
+  Future<void> showUpdates()async{
+    if(updatePageOpen)return;
+    updatePageOpen=true;
+    try{await Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AndroidUpdatePage(api:api)));}
+    finally{updatePageOpen=false;}
+  }
+  @override void didChangeAppLifecycleState(AppLifecycleState state){
+    if(state==AppLifecycleState.resumed)unawaited(checkUpdateInForeground());
+  }
   int tab=0;
   final search=TextEditingController();
   List<Track> library=[];
@@ -140,8 +158,8 @@ class _HomeState extends State<Home>{
   int _request=0;
   LainApi get api=>widget.api;
   LainPlayer get player=>widget.player;
-  @override void initState(){super.initState();unawaited(loadLibrary());}
-  @override void dispose(){search.dispose();super.dispose();}
+  @override void initState(){super.initState();WidgetsBinding.instance.addObserver(this);unawaited(loadLibrary());unawaited(checkUpdateInForeground());}
+  @override void dispose(){WidgetsBinding.instance.removeObserver(this);search.dispose();super.dispose();}
   Future<void> run(Future<void> Function() fn) async{
     if(loading)return;
     final id=++_request;
@@ -419,7 +437,7 @@ class _HomeState extends State<Home>{
       const Text('Вес предпочтения — внутренний коэффициент, не процент совпадения.'),
       const SizedBox(height:20),
     ],
-    if(Platform.isAndroid)ListTile(leading:const Icon(Icons.system_update),title:const Text('Обновления LAIN'),subtitle:const Text('Проверить новую версию'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AndroidUpdatePage(api:api)))),
+    if(Platform.isAndroid)ListTile(leading:const Icon(Icons.system_update),title:const Text('Обновления LAIN'),subtitle:const Text('Проверить новую версию'),onTap:showUpdates),
     ListTile(leading:const Icon(Icons.graphic_eq),title:const Text('По звучанию'),subtitle:const Text('Нейроподборка локальной музыки'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>NeuralTastePage(api:api,player:player)))),
     ListTile(leading:const Icon(Icons.bar_chart),title:const Text('Статистика прослушивания'),subtitle:const Text('Время, треки и исполнители'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>ListeningSummaryPage(api:api)))),
     Text('Настройки Волны',style:Theme.of(context).textTheme.titleLarge),
@@ -476,6 +494,11 @@ class _HomeState extends State<Home>{
   @override Widget build(BuildContext context)=>ValueListenableBuilder<int>(valueListenable:player.changes,builder:(context,_,child)=>Scaffold(
     appBar:AppBar(title:const Text('L A I N'),actions:[IconButton(onPressed:loading||tab==3?null:()=>switch(tab){0=>player.startWave(mode),1=>loadLibrary(),2=>playlistId==null?loadPlaylists():openPlaylist(playlistId!,playlistName!,playlistPage),3=>Future<void>.value(),_=>loadProfile()},icon:const Icon(Icons.refresh))]),
     body:SafeArea(child:Column(children:[
+      if(pendingUpdate?.release!=null&&dismissedUpdate!=pendingUpdate!.release!.code)
+        ListTile(dense:true,leading:Icon(pendingUpdate!.compatible?Icons.system_update:Icons.info_outline),
+          title:Text(pendingUpdate!.compatible?'Доступна LAIN '+pendingUpdate!.release!.version:'Новая версия требует другой подписи'),
+          subtitle:Text(pendingUpdate!.compatible?'Нажми для обновления':'Проверь совместимость; не удаляй приложение'),
+          onTap:showUpdates,trailing:IconButton(tooltip:'Скрыть до следующей версии или запуска',icon:const Icon(Icons.close),onPressed:()=>setState(()=>dismissedUpdate=pendingUpdate!.release!.code))),
       if(loading)const LinearProgressIndicator(),
       if(error!=null||player.error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(error??player.error!,style:TextStyle(color:Theme.of(context).colorScheme.error))),
       Expanded(child:switch(tab){0=>home(),1=>collection(),2=>playlistsPage(),3=>CatalogPage(api:api,player:player),_=>profile()}),
