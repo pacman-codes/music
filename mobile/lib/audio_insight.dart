@@ -15,6 +15,7 @@ class AudioInsightPage extends StatefulWidget {
 class _AudioInsightPageState extends State<AudioInsightPage>{
   Map<String,dynamic>? data;
   List<Track> related=[];
+  String method='acoustic_descriptors_v1';
   bool loading=false;
   String? error;
   int _revision=0;
@@ -28,7 +29,7 @@ class _AudioInsightPageState extends State<AudioInsightPage>{
       }
       final values=Map<String,dynamic>.from(await widget.api.request('GET','/v1/tracks/${widget.track.id}/analysis') as Map);
       final matches=await widget.api.request('GET','/v1/tracks/${widget.track.id}/similar') as Map;
-      if(mounted&&revision==_revision)setState((){data=values;related=widget.api.rows(matches['results']);});
+      if(mounted&&revision==_revision)setState((){data=values;related=widget.api.rows(matches['results']);method=(matches['method']??'acoustic_descriptors_v1') as String;});
     }catch(e){if(mounted&&revision==_revision)setState(()=>error=e.toString());}
     finally{if(mounted&&revision==_revision)setState(()=>loading=false);}
   }
@@ -39,6 +40,7 @@ class _AudioInsightPageState extends State<AudioInsightPage>{
     ]));
   @override Widget build(BuildContext context){
     final features=data?['analysis'] as Map?;
+    final neural=data?['neural'] as Map?;
     return Scaffold(appBar:AppBar(title:const Text('Звучание'),actions:[
       IconButton(onPressed:loading?null:()=>load(),icon:const Icon(Icons.refresh)),
     ]),body:ListView(padding:const EdgeInsets.all(16),children:[
@@ -50,7 +52,8 @@ class _AudioInsightPageState extends State<AudioInsightPage>{
         ListTile(contentPadding:EdgeInsets.zero,title:const Text('Анализ сигнала'),subtitle:Text(state(data!['analysis_state']))),
         ListTile(contentPadding:EdgeInsets.zero,title:const Text('Экономичная версия'),
           subtitle:Text('${state(data!['economy_state'])}${data!['economy_size'] is int?' · ${((data!['economy_size'] as int)/1048576).toStringAsFixed(2)} МБ':''}')),
-        if(data!['analysis_state']=='pending'||data!['economy_state']=='pending')
+        if(neural!=null)ListTile(contentPadding:EdgeInsets.zero,title:const Text('Нейросетевой анализ MusiCNN'),subtitle:Text(neural['state']=='disabled'?'Не включён на сервере':state(neural['state']))),
+        if(data!['analysis_state']=='pending'||data!['economy_state']=='pending'||neural?['state']=='pending')
           OutlinedButton(onPressed:loading?null:()=>load(prioritize:true),child:const Text('Подготовить на сервере')),
       ],
       if(features!=null)...[
@@ -65,7 +68,10 @@ class _AudioInsightPageState extends State<AudioInsightPage>{
           subtitle:Text('${features['codec']} · ${features['sample_rate']} Гц · ${features['channels']} кан.')),
         Text('Измерено по фрагменту длительностью ${features['sample_seconds']} с. Баланс частот приблизительный; BPM может определяться в половинном или двойном темпе. Это не жанровая классификация и не нейросеть.',
           style:Theme.of(context).textTheme.bodySmall),
+      ],
+      if(features!=null||neural?['state']=='ready')...[ 
         const Divider(),Text('Похожие по звучанию',style:Theme.of(context).textTheme.titleLarge),
+        Text(method=='musicnn_cosine_v1'?'Нейросетевые эмбеддинги MusiCNN':'Классический акустический анализ'),
         const Text('Только проанализированные аудиофайлы твоей медиатеки.'),
         if(related.isEmpty)const Text('Пока нет подходящих проанализированных записей.'),
         if(related.isNotEmpty)FilledButton.icon(onPressed:()=>widget.player.start(related),

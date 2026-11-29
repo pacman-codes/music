@@ -38,6 +38,7 @@ def main():
     clone.add_argument("source",type=Path)
     commands.add_parser("pair")
     commands.add_parser("devices")
+    commands.add_parser("disable-neural")
     revoke=commands.add_parser("revoke")
     revoke.add_argument("id")
     migrate=commands.add_parser("migrate-telegram-audio")
@@ -65,6 +66,10 @@ def main():
     store=NativeStorage(Library(args.root/"music.db"),args.root/"audio")
     if args.command=="pair":
         print(store.issue_pairing())
+    elif args.command=="disable-neural":
+        from music_bot.native_embeddings import Embeddings
+        Embeddings(store).deactivate()
+        print("Neural ranking disabled; stored vectors retained.")
     elif args.command=="devices":
         import json
         print(json.dumps(store.devices(),ensure_ascii=False))

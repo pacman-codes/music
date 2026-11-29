@@ -19,6 +19,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "httpx>=0.27,<1"]
 youtube = ["yt-dlp>=2025.9"]
+neural = ["essentia-tensorflow==2.1b6.dev1389", "numpy==1.26.4"]
 
 [tool.setuptools.packages.find]
 include = ["music_bot*"]

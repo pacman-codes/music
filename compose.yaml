@@ -105,6 +105,32 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+  standalone-neural:
+    profiles: ["neural"]
+    platform: linux/amd64
+    build:
+      context: .
+      args:
+        LAIN_WITH_NEURAL: "true"
+    command: ["python", "-m", "music_bot.native_embedding_worker", "--once"]
+    environment:
+      LAIN_DATA_DIR: /app/data
+      LAIN_MODEL_SHA256: ${LAIN_MODEL_SHA256:-}
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_NUM_THREADS: "1"
+    network_mode: none
+    volumes:
+      - standalone_data:/app/data
+      - ${LAIN_MODEL_DIR:-./models}:/models:ro
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    cpus: 0.75
+    mem_limit: 1024m
+    pids_limit: 64
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
   standalone-audio-migrate:
     profiles: ["migration"]
     build:

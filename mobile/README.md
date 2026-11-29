@@ -161,3 +161,16 @@ older request is in flight. No real-time synchronization or playback
 remote control. Date buckets reflect first server receipt in UTC, not
 necessarily the actual offline listening date. Some time may be lost if
 the app is killed between checkpoints. Real device testing remains pending.
+
+
+## Neural music similarity
+
+The sound insights screen shows whether the optional MusiCNN model is
+disabled, waiting, ready or failed. When compatible neural vectors exist,
+the similar-track shelf uses cosine distance from the actual audio;
+otherwise it falls back to classical acoustic descriptors. The screen
+labels which method was used. Preparing a track also raises neural
+priority if the model has been activated by an administrator. Model
+inference is not executed on the phone or in the HTTP server. The
+existing Wave acoustic bonus remains capped; user ratings and reactions
+retain precedence. No model is downloaded by the mobile application.
