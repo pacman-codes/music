@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 from music_bot.catalog import MusicCatalog
 from music_bot.native_catalog import install_native_catalog
 import os
+import sqlite3
+from contextlib import closing
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, Depends, Header, HTTPException, Query
@@ -88,6 +90,15 @@ def create_app(root: Path | None = None, catalog=None):
 
     @app.get("/healthz")
     def health():
+        # Read-only readiness check: do not create an empty DB if a volume is lost.
+        try:
+            with closing(sqlite3.connect(db.path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as con:
+                con.execute("SELECT id FROM tracks LIMIT 1").fetchone()
+                con.execute("SELECT track_id FROM native_audio LIMIT 1").fetchone()
+            if not store.root.is_dir():
+                raise OSError("Audio directory unavailable")
+        except (OSError,sqlite3.Error):
+            raise HTTPException(503,"Storage unavailable") from None
         return {"ok":True}
 
     @app.post("/v1/pair")
