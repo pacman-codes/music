@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'api.dart';
 import 'audius.dart';
 
@@ -30,8 +31,12 @@ List<MixedEntry> mixTracks(List<Track> local,List<AudiusTrack> online,{required 
   final a=onlinePercent==100?<MixedEntry>[]:local.where((t)=>t.playable).map(MixedEntry.local).where(accept).take(80).toList();
   final b=onlinePercent==0?<MixedEntry>[]:online.map(MixedEntry.online).where(accept).take(80).toList();
   final result=<MixedEntry>[];
+  // Avoid silently turning a 50/50 mix into mostly one source when both are available.
+  final target=a.isNotEmpty&&b.isNotEmpty
+    ? min(limit,max(2,min(a.length*100~/(100-onlinePercent),b.length*100~/onlinePercent)))
+    : limit;
   var li=0,oi=0;
-  while(result.length<limit){
+  while(result.length<target){
     final canLocal=li<a.length;
     final canOnline=oi<b.length;
     if(!canLocal&&!canOnline)break;
