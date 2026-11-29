@@ -279,7 +279,9 @@ class _HomeState extends State<Home>{
     if(player.preparing.isNotEmpty)ListTile(leading:const Icon(Icons.cloud_download),title:Text('Сервер готовит: ${player.preparing.length}')),
     Text('Очередь',style:Theme.of(context).textTheme.titleLarge),
     if(player.tracks.isEmpty&&!player.audiusMode&&!player.mixedMode)const ListTile(title:Text('Пока пусто')),
-    if(player.mixedMode)ListTile(leading:const Icon(Icons.shuffle),title:const Text('Смешанная подборка'),subtitle:Text('${player.mixedTracks.where((e)=>e.isOnline).length} онлайн · ${player.mixedTracks.where((e)=>!e.isOnline).length} из медиатеки')),
+    if(player.mixedMode)ListTile(leading:const Icon(Icons.shuffle),title:Text(player.mixedRadioActive?'Смешанная волна':'Смешанная подборка'),subtitle:Text('${player.mixedTracks.where((e)=>e.isOnline).length} онлайн · ${player.mixedTracks.where((e)=>!e.isOnline).length} из медиатеки')),
+    if(player.mixedLoading)const ListTile(title:Text('Пополняем смешанную волну…')),
+    if(player.mixedStatus!=null)ListTile(title:Text(player.mixedStatus!)),
     for(var i=0;i<player.mixedTracks.length;i++)
       ListTile(selected:i==player.index,leading:Icon(i==player.index?Icons.equalizer:player.mixedTracks[i].isOnline?Icons.cloud:Icons.music_note),title:Text(player.mixedTracks[i].title),subtitle:Text(player.mixedTracks[i].artist+(player.mixedTracks[i].isOnline?' · Audius':' · Медиатека')),onTap:()=>player.skipToQueueItem(i)),
     if(player.audiusMode)ListTile(leading:const Icon(Icons.cloud),title:Text(player.audiusRadioActive?'Персональная онлайн-волна':'Онлайн-очередь Audius'),
