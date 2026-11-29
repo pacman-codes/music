@@ -1,0 +1,40 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:lain/audius.dart';
+import 'dart:convert';
+
+Map<String,dynamic> row(String id, {String title='Track', String genre='Jungle'}) =>
+  {'id':id,'title':title,'user':{'name':'Artist'},'genre':genre,'is_streamable':true};
+
+void main() {
+  test('public genre only, validates IDs, deduplicates, excludes gated', () {
+    final results=AudiusDiscovery.parse({'data':[
+      row('abc'),row('def',title:' track '),row('ghi',genre:'Pop'),
+      {...row('jkl',title:'gated'),'is_stream_gated':true},
+      {...row('mno',title:'purchase'),'stream_conditions':{'purchase':{}}},
+      {...row('pqr',title:'unknown'),'is_streamable':null},
+      row('../x',title:'bad'),row('xyz',title:'Second'),
+    ]},'Jungle');
+    expect(results.map((r)=>r.id),['abc','xyz']);
+    expect(results.first.streamUri.toString(),'https://api.audius.co/v1/tracks/abc/stream');
+  });
+
+  test('fixed public endpoint and no authorization header', () async {
+    final discovery=AudiusDiscovery(client:MockClient((request) async {
+      expect(request.url.host,'api.audius.co');
+      expect(request.url.path,'/v1/tracks/trending');
+      expect(request.url.queryParameters['genre'],'Jungle');
+      expect(request.headers.containsKey('authorization'),false);
+      expect(request.followRedirects,false);
+      return http.Response(jsonEncode({'data':[row('abc')]}),200);
+    }));
+    addTearDown(discovery.close);
+    expect((await discovery.trending('Jungle')).single.id,'abc');
+  });
+
+  test('reject malformed payload and unsupported genre', () {
+    expect(()=>AudiusDiscovery.parse({'data':null},'Jungle'),throwsFormatException);
+    expect(()=>AudiusDiscovery.parse({'data':[]},'Pop'),throwsFormatException);
+  });
+}
