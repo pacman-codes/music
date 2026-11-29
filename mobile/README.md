@@ -174,3 +174,10 @@ priority if the model has been activated by an administrator. Model
 inference is not executed on the phone or in the HTTP server. The
 existing Wave acoustic bonus remains capped; user ratings and reactions
 retain precedence. No model is downloaded by the mobile application.
+
+
+## Experimental Audius listening
+
+Discoveries → New music · Audius lists public weekly trending tracks for four genre filters. The phone fetches metadata and streams directly through the official public Audius endpoint without LAIN credentials. No server audio proxy, new container, persistent download, local library ID, Wave reaction or journal entry. Playback is foreground-only and pauses the local player without replacing its queue. Returning to local playback stops the Audius player. Rate limits and network errors can make the source unavailable. Public streaming is not a license to download or rehost content. Live Android/iOS playback remains to be verified; the VPS probe established only metadata and initial HTTPS redirects.
+
+Run `flutter analyze` and `flutter test` in `mobile/`, then test playback, stopping, switching genre, app backgrounding, and returning to a local queue on a physical device.
