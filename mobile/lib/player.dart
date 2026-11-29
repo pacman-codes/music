@@ -325,6 +325,23 @@ class LainPlayer extends BaseAudioHandler {
   });
   /// Use the same audio engine and system media controls, but never treat
   /// a public provider ID as a local DB track or pass LAIN headers to Audius.
+  Future<void> startMixedEntries(List<MixedEntry> entries)=>_serial(()async{
+    if(api==null)throw const ApiError(401);
+    final seen=<String>{};
+    final plan=entries.where((e)=>(e.local?.playable??true)&&seen.add(e.key)).take(80).toList();
+    if(plan.isEmpty)throw const ApiError(404);
+    _finish('stop');await engine.stop();
+    _generation++;_resetAudiusRadio();tracks.clear();audiusTracks.clear();
+    mixedTracks..clear()..addAll(plan);
+    waveMode=null;preparing.clear();offlineOnly=false;_restored=false;_resumePosition=0;
+    index=-1;mediaItem.add(null);_syncQueue();
+    await _loadMixed(0);
+  });
+  Future<void> removeUpcomingLocal(int id)=>_serial(()async{
+    if(mixedMode){for(var i=mixedTracks.length-1;i>index;i--){if(mixedTracks[i].local?.id==id)mixedTracks.removeAt(i);}}
+    else{for(var i=tracks.length-1;i>index;i--){if(tracks[i].id==id)tracks.removeAt(i);}}
+    _syncQueue();
+  });
   Future<void> startMixed(List<AudiusTrack> online,{required int onlinePercent,bool radio=false})=>_serial(()async{
     final client=api;
     if(client==null)throw const ApiError(401);
