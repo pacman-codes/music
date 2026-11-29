@@ -26,3 +26,16 @@ jobs:
             -e BOT_TOKEN=123456:ci-placeholder \
             -e OWNER_TELEGRAM_ID=42 \
             music-ci:latest python -m music_bot.doctor --json
+      - name: Smoke test native server without Telegram credentials or ML
+        run: |
+          docker run -d --name lain-ci --memory 384m --cpus 1.5 \
+            -e LAIN_DATA_DIR=/app/data -p 127.0.0.1:18086:8086 music-ci:latest \
+            uvicorn music_bot.native_api:create_app --factory --host 0.0.0.0 --port 8086 --workers 1
+          trap 'docker rm -f lain-ci >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:18086/healthz; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:18086/healthz
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:18086/v1/tracks)" = 401
+          docker exec lain-ci python -m music_bot.native_doctor --integrity
