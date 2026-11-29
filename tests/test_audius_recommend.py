@@ -9,6 +9,9 @@ def candidate(ident, title, artist, genre="Jungle"):
 def test_rank_unseen_artist_and_genre_with_rejection_precedence():
     reactions=[
         {**candidate("liked","Known","Favorite"),"status":"add"},
+        {**candidate("liked2","Known 2","Favorite"),"status":"add"},
+        {**candidate("liked3","Known 3","Favorite"),"status":"add"},
+        {**candidate("liked4","Known 4","Favorite"),"status":"add"},
         {**candidate("no","Rejected","Favorite"),"status":"never"},
         {**candidate("later","Wait","Favorite"),"status":"later"},
         {**candidate("interesting","Not for me","Favorite"),"status":"interesting"},
