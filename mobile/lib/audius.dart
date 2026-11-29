@@ -50,16 +50,17 @@ class AudiusDiscovery {
     return results;
   }
 
-  Future<List<AudiusTrack>> trending(String genre) async {
+  Future<List<AudiusTrack>> trending(String genre,{int offset=0,String period='week'}) async {
     if (!genres.contains(genre)) throw ArgumentError.value(genre);
+    if(offset<0||offset>80||offset%20!=0||!['week','month','year','allTime'].contains(period))throw ArgumentError('Invalid Audius page');
     final request = http.Request('GET', Uri.https('api.audius.co','/v1/tracks/trending',
-      {'genre':genre,'time':'week','limit':'20'}))
+      {'genre':genre,'time':period,'limit':'20',if(offset>0)'offset':'$offset'}))
       ..followRedirects = false
       ..headers['Accept'] = 'application/json';
     final response = await _client.send(request).timeout(const Duration(seconds: 15));
     if (response.statusCode != 200) {
       await response.stream.listen(null).cancel();
-      throw StateError('Audius HTTP ' + response.statusCode.toString());
+      throw AudiusHttpError(response.statusCode);
     }
     final bytes = BytesBuilder(copy:false);
     await for (final chunk in response.stream.timeout(const Duration(seconds: 15))) {
@@ -90,4 +91,11 @@ class AudiusQueue {
     }
     return AudiusQueue._(List.unmodifiable(distinct),index);
   }
+}
+
+class AudiusHttpError implements Exception {
+  final int status;
+  const AudiusHttpError(this.status);
+  bool get stopRequests=>[401,403,429].contains(status);
+  @override String toString()=>'Audius HTTP $status';
 }
