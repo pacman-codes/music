@@ -62,8 +62,30 @@ void main() {
     expect((await discovery.trending('Jungle')).single.id,'abc');
   });
 
+  test('search supports multiple music genres and excludes gated/nonmusic results',()async{
+    final discovery=AudiusDiscovery(client:MockClient((request)async{
+      expect(request.url.host,'api.audius.co');
+      expect(request.url.path,'/v1/tracks/search');
+      expect(request.url.queryParameters['query'],'Joy Orbison');
+      expect(request.url.queryParameters['offset'],'20');
+      expect(request.followRedirects,false);
+      expect(request.headers.containsKey('authorization'),false);
+      return http.Response(jsonEncode({'data':[
+        row('a',title:'One',genre:'Electronic'),
+        row('b',title:'Two',genre:'Hip-Hop/Rap'),
+        row('c',title:'Podcast',genre:'Podcasts'),
+        {...row('d',title:'Private',genre:'Techno'),'is_stream_gated':true},
+      ]}),200);
+    }));
+    addTearDown(discovery.close);
+    final found=await discovery.search(' Joy Orbison ',offset:20);
+    expect(found.map((t)=>t.genre),['Electronic','Hip-Hop/Rap']);
+    await expectLater(discovery.search('x'),throwsArgumentError);
+    await expectLater(discovery.search('test',offset:100),throwsArgumentError);
+  });
+
   test('reject malformed payload and unsupported genre', () {
     expect(()=>AudiusDiscovery.parse({'data':null},'Jungle'),throwsFormatException);
-    expect(()=>AudiusDiscovery.parse({'data':[]},'Pop'),throwsFormatException);
+    expect(()=>AudiusDiscovery.parse({'data':[]},'UnsupportedGenre'),throwsFormatException);
   });
 }
