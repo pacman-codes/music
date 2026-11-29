@@ -17,9 +17,10 @@ def publish(root, manifest_path, apk_path):
     data=json.loads(manifest_path.read_text())
     if not isinstance(data,dict):
         raise ValueError("Invalid manifest")
-    code,size,digest,version,notes=(data.get(k) for k in ("version_code","size","sha256","version","notes"))
+    code,size,digest,version,notes,signer=(data.get(k) for k in ("version_code","size","sha256","version","notes","signer_sha256"))
     if (data.get("package")!=PACKAGE or type(code) is not int or not 1<=code<=2100000000
         or type(size) is not int or not 1<=size<=MAX_APK or not isinstance(digest,str) or not SHA.fullmatch(digest)
+        or not isinstance(signer,str) or not SHA.fullmatch(signer)
         or not isinstance(version,str) or not VERSION.fullmatch(version) or not isinstance(notes,str) or len(notes)>2000):
         raise ValueError("Invalid release metadata")
     if not apk_path.is_file() or apk_path.stat().st_size!=size:
@@ -31,6 +32,8 @@ def publish(root, manifest_path, apk_path):
         fcntl.flock(lock,fcntl.LOCK_EX)
         current=release(root)
         if current:
+            if current[0]["signer_sha256"]!=signer:
+                raise ValueError("Signing certificate changed; refusing publication")
             if current[0]["version_code"]>=code:
                 raise ValueError("Version code must increase")
         elif (folder/"android.json").exists():
@@ -53,7 +56,7 @@ def publish(root, manifest_path, apk_path):
                 out.flush();os.fsync(out.fileno())
             with tempfile.NamedTemporaryFile(dir=folder,prefix=".manifest-",delete=False,mode="w",encoding="utf-8") as out:
                 metadata=Path(out.name)
-                json.dump({"package":PACKAGE,"version":version,"version_code":code,"size":size,"sha256":digest,"notes":notes},out,ensure_ascii=False)
+                json.dump({"package":PACKAGE,"version":version,"version_code":code,"size":size,"sha256":digest,"signer_sha256":signer,"notes":notes},out,ensure_ascii=False)
                 out.flush();os.fsync(out.fileno())
             os.replace(staged,folder/(digest+".apk"))
             os.replace(metadata,folder/"android.json")
@@ -63,7 +66,7 @@ def publish(root, manifest_path, apk_path):
         finally:
             if staged:staged.unlink(missing_ok=True)
             if metadata:metadata.unlink(missing_ok=True)
-    return {"version":version,"version_code":code,"sha256":digest}
+    return {"version":version,"version_code":code,"sha256":digest,"signer_sha256":signer}
 
 
 def main():
