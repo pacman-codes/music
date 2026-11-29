@@ -71,3 +71,23 @@ class AudiusDiscovery {
 
   void close() => _client.close();
 }
+
+/// A bounded provider queue with a stable, source-native identity.
+class AudiusQueue {
+  final List<AudiusTrack> tracks;
+  final int initial;
+  const AudiusQueue._(this.tracks,this.initial);
+  factory AudiusQueue.build(List<AudiusTrack> list,{int initial=0}) {
+    if(list.isEmpty)throw ArgumentError('Empty Audius queue');
+    final target=list[initial.clamp(0,list.length-1).toInt()];
+    final seen=<String>{};
+    final distinct=list.where((t)=>seen.add(t.id)).take(80).toList();
+    var index=distinct.indexWhere((t)=>t.id==target.id);
+    if(index<0){
+      distinct.removeLast();
+      distinct.insert(0,target);
+      index=0;
+    }
+    return AudiusQueue._(List.unmodifiable(distinct),index);
+  }
+}
