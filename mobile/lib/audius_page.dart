@@ -58,7 +58,10 @@ class _AudiusPageState extends State<AudiusPage> {
         for(final gName in AudiusDiscovery.genres){
           if(!mounted||g!=generation)return;
           try{candidates.addAll(await discovery.trending(gName));}
+          on AudiusHttpError catch(e){if(e.stopRequests)rethrow;failures++;}
           catch(_){failures++;}
+          if(g!=generation||!mounted)return;
+          await Future<void>.delayed(const Duration(milliseconds:500));
         }
         if(!mounted||g!=generation)return;
         if(failures==AudiusDiscovery.genres.length)throw StateError('No genres available');
@@ -140,6 +143,10 @@ class _AudiusPageState extends State<AudiusPage> {
     if(ranked.isNotEmpty&&!player.busy)await player.startAudius(ranked);
   }
 
+  Future<void> startRadio()async{
+    if(isPersonal&&ranked.isNotEmpty&&!player.busy)await player.startAudius(ranked,radio:true);
+  }
+
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Audius · новая музыка'), actions: [
       IconButton(onPressed: loading || saving ? null : load, icon: const Icon(Icons.refresh)),
@@ -157,6 +164,9 @@ class _AudiusPageState extends State<AudiusPage> {
       )),
       if (loading || player.busy || saving) const LinearProgressIndicator(),
       FilledButton.icon(onPressed:loading||saving||player.busy||ranked.isEmpty?null:playAll,icon:const Icon(Icons.play_arrow),label:const Text('Слушать подборку')),
+      if(isPersonal) FilledButton.icon(onPressed:loading||saving||player.busy||ranked.isEmpty?null:startRadio,icon:const Icon(Icons.waves),label:const Text('Персональная онлайн-волна')),
+      if(player.radioLoading)const Text('Пополняем очередь…'),
+      if(player.radioStatus!=null)Padding(padding:const EdgeInsets.all(8),child:Text(player.radioStatus!)),
       if(isPersonal&&personal!=null) Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Text('По исполнителям и жанрам · оценок Audius: ${personal!.reactionCount}')),
       if(tasteError!=null) Padding(padding:const EdgeInsets.all(8),child:Text(tasteError!)),
       SwitchListTile(dense:true,title:const Text('Показывать исключённые'),value:showHidden,onChanged:(v)=>setState(()=>showHidden=v)),
