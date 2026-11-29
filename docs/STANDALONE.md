@@ -392,3 +392,16 @@ downloads the official model and tests real inference on generated audio
 in the limited container. It does not publish model weights or audio.
 Real VPS resource usage and music recommendation quality must still be
 measured before increasing batch size.
+
+## Private Android release channel
+
+After deploying the API version containing native_updates, the owner can publish a verified signed release artifact from the manual lain-android-release workflow. Extract LAIN.apk and android.json into a local release directory on the VPS; keep the directory private. Check the provenance and signing certificate using the trusted signing workflow before publishing. The publisher validates metadata, byte count and SHA-256, rejects non-increasing version codes, checks disk space and atomically switches the current manifest after writing the immutable APK. It does not independently verify APK signing; the workflow and Android installer do that. Example from the deployment directory (after the updated standalone image is built):
+
+```sh
+docker compose --profile standalone run --rm --no-deps \\
+  -v "$PWD/release:/release:ro" standalone \\
+  python -m music_bot.native_update_publish --root /app/data \\
+  --manifest /release/android.json --apk /release/LAIN.apk
+```
+
+Only paired devices can read /v1/app/android/update and download the current APK by SHA-256 at /v1/app/android/apk/{digest}. The API never fetches a third-party APK, never accepts uploads, and does not expose a keystore. Publishing is a deliberate operator action, not triggered by a PR or device. A client requesting an older artifact during publication can retry the update check. Previous published APK bytes are removed after the manifest switch; keep a private external backup of release artifacts. Unpublishing the update does not downgrade installed devices. Never publish an unsigned or debug-signed APK as a stable update. No live server configuration or signing key has been changed in this development branch.
