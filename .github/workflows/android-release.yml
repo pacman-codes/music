@@ -76,23 +76,9 @@ jobs:
           test -x "$signer"
           mkdir -p build/signed
           "$signer" sign --ks "$key" --ks-key-alias "$LAIN_KEY_ALIAS" --ks-pass env:LAIN_STORE_PASSWORD --key-pass env:LAIN_KEY_PASSWORD --out build/signed/LAIN.apk build/app/outputs/flutter-apk/app-release.apk
-          "$signer" verify --verbose --print-certs build/signed/LAIN.apk > "$RUNNER_TEMP/lain-apk-signature.txt"
-          actual="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/lain-apk-signature.txt")"
-          test "$(grep -c '^Signer #[0-9]* certificate SHA-256 digest:' "$RUNNER_TEMP/lain-apk-signature.txt")" -eq 1
-          test "$(printf '%s' "$LAIN_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')" = "$actual"
-          "$(dirname "$signer")/aapt" dump badging build/signed/LAIN.apk > "$RUNNER_TEMP/lain-apk-badging.txt"
-          python3 - <<'PY'
-          import hashlib,json,os
-          from pathlib import Path
-          apk=Path("build/signed/LAIN.apk")
-          v,c=os.environ["VERSION"],int(os.environ["CODE"])
-          line=Path(os.environ["RUNNER_TEMP"],"lain-apk-badging.txt").read_text().splitlines()[0]
-          assert line.startswith("package: name='ink.soodoo.lain' versionCode='"+str(c)+"' versionName='"+v+"'"),line
-          assert 0<apk.stat().st_size<=200*1024**2
-          with apk.open("rb") as f: digest=hashlib.file_digest(f,"sha256").hexdigest()
-          manifest=dict(package="ink.soodoo.lain",version=v,version_code=c,size=apk.stat().st_size,sha256=digest,notes=os.environ["NOTES"])
-          Path("build/signed/android.json").write_text(json.dumps(manifest,ensure_ascii=False)+"\n")
-          PY
+          python3 tool/release_artifact.py --apk build/signed/LAIN.apk --apksigner "$signer" \
+            --version "$VERSION" --version-code "$CODE" --certificate "$LAIN_CERT_SHA256" \
+            --notes="$NOTES" --output build/signed/android.json
       - uses: actions/upload-artifact@v4
         with:
           name: LAIN-android-signed
