@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'player.dart';
 import 'offline_page.dart';
+import 'audius_page.dart';
 
 /// Public Cover Art Archive thumbnails, never authenticated media URLs.
 class AlbumCover extends StatelessWidget{
@@ -85,6 +86,7 @@ class _CatalogPageState extends State<CatalogPage> {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ArtistPage(api:api,player:widget.player,id:id)));
   }
   @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(12),children:[
+    ListTile(leading:const Icon(Icons.headphones),title:const Text('Новая музыка · Audius'),subtitle:const Text('Публичные онлайн-потоки'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:widget.player)))),
     SegmentedButton<String>(segments:const [
       ButtonSegment(value:'tracks',label:Text('Треки')),
       ButtonSegment(value:'albums',label:Text('Альбомы')),
