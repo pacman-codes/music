@@ -70,7 +70,14 @@ class AudiusDiscovery {
     return _get('/v1/tracks/search',{'query':query,'limit':'20','offset':'$offset'},null);
   }
 
-  Future<List<AudiusTrack>> _get(String path,Map<String,String> params,String? genre)async{
+  /// Revalidate the public provider record before explicitly replaying a saved ID.
+  Future<AudiusTrack?> byId(String id)async{
+    if(!_id.hasMatch(id))throw ArgumentError('Invalid Audius ID');
+    final rows=await _get('/v1/tracks/$id',{},null,single:true);
+    return rows.where((t)=>t.id==id).firstOrNull;
+  }
+
+  Future<List<AudiusTrack>> _get(String path,Map<String,String> params,String? genre,{bool single=false})async{
     final request = http.Request('GET', Uri.https('api.audius.co',path,params))
       ..followRedirects = false
       ..headers['Accept'] = 'application/json';
@@ -84,7 +91,9 @@ class AudiusDiscovery {
       if (bytes.length + chunk.length > maxBytes) throw const FormatException('Audius response too large');
       bytes.add(chunk);
     }
-    return parse(jsonDecode(utf8.decode(bytes.takeBytes())), genre);
+    final payload=jsonDecode(utf8.decode(bytes.takeBytes()));
+    if(single&&payload is Map&&payload['data'] is Map){return parse({'data':[payload['data']]},genre);}
+    return parse(payload, genre);
   }
 
   void close() => _client.close();
