@@ -16,7 +16,7 @@ from pathlib import Path
 MODEL = "msd-musicnn-1"
 DIM = 200
 VERSION = 1
-MAX_ROWS = 10000
+MAX_ROWS = 3000
 HASH = re.compile(r"[a-f0-9]{64}\Z")
 
 
@@ -58,6 +58,10 @@ class Embeddings:
         with self.db.con() as con:
             con.execute("""INSERT INTO native_embedding_model VALUES(1,?)
                 ON CONFLICT(singleton) DO UPDATE SET digest=excluded.digest""",(digest,))
+
+    def deactivate(self):
+        with self.db.con() as con:
+            con.execute("DELETE FROM native_embedding_model WHERE singleton=1")
 
     def request(self,ids):
         digest=self.model()
@@ -133,7 +137,7 @@ class Embeddings:
         if not rows:return {}
         blocked=self.excluded();likes=self.db.liked_ids();ratings=self.db.ratings()
         seeds=list(dict((sha,v) for tid,(sha,v) in rows.items() if tid not in blocked
-                        and (tid in likes or ratings.get(tid,0)>=8)).items())[:12]
+                        and (tid in likes or ratings.get(tid,0)>=8)).items())[:8]
         if not seeds:return {}
         return {tid:max(0.0,(max(cosine(v,seed) for _,seed in seeds)-.5)*2)
                 for tid,(sha,v) in rows.items() if tid not in blocked and all(sha!=ident for ident,_ in seeds)}
