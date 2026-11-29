@@ -39,7 +39,9 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
         Text(track.title,style:Theme.of(context).textTheme.headlineMedium),
         Text(track.artist,style:Theme.of(context).textTheme.titleMedium),
         if(player.offlineOnly)const Text('Офлайн · скачанный файл'),
-        if(player.mixedMode)const Text('Смешанная подборка · медиатека'),
+        if(player.mixedMode)Text(player.mixedRadioActive?'Смешанная волна · медиатека':'Смешанная подборка · медиатека'),
+        if(player.mixedLoading)const Text('Пополняем очередь…'),
+        if(player.mixedStatus!=null)Text(player.mixedStatus!),
         StreamBuilder<Duration>(stream:player.engine.positionStream,builder:(context,snapshot){
           final duration=player.engine.duration?.inMilliseconds??0;
           final value=dragTrack==track.id&&drag!=null?drag!:player.displayedPosition.toDouble();
@@ -115,8 +117,9 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
       const SizedBox(height:20),
       Text(track.title,style:Theme.of(context).textTheme.headlineMedium),
       Text(track.artist,style:Theme.of(context).textTheme.titleMedium),
-      Text(player.mixedMode?'Смешанная подборка · Audius':player.audiusRadioActive?'Audius · персональная онлайн-волна':'Audius · онлайн, без офлайн-файла'),
-      if(player.radioLoading)const Text('Пополняем очередь…'),
+      Text(player.mixedMode?(player.mixedRadioActive?'Смешанная волна · Audius':'Смешанная подборка · Audius'):player.audiusRadioActive?'Audius · персональная онлайн-волна':'Audius · онлайн, без офлайн-файла'),
+      if(player.radioLoading||player.mixedLoading)const Text('Пополняем очередь…'),
+      if(player.mixedStatus!=null)Text(player.mixedStatus!),
       if(player.radioStatus!=null)Text(player.radioStatus!),
       StreamBuilder<Duration>(stream:player.engine.positionStream,builder:(context,snapshot){
         final duration=player.engine.duration?.inMilliseconds??0;
