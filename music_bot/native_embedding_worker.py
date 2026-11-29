@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from music_bot.native_embeddings import DIM, Embeddings, normalized, verify_model
+from music_bot.native_embeddings import DIM, VERSION, Embeddings, normalized, verify_model
 from music_bot.native_media import probe
 from music_bot.native_embedding_resources import inspect_resources
 from music_bot.native_storage import NativeStorage
@@ -87,6 +87,15 @@ def run(root,model,digest,*,once=False,batch=1,extractor=infer,guard=inspect_res
                 break
             job=embeddings.next_job(digest)
             if job is None:
+                # Explicit invocation can reactivate an already analyzed model
+                # without recomputing all of its embeddings.
+                if embeddings.model()!=digest:
+                    with embeddings.db.con() as con:
+                        ready=con.execute("""SELECT 1 FROM native_embeddings e
+                          JOIN native_audio a ON a.sha256=e.sha256
+                          WHERE e.model_digest=? AND e.version=? AND e.vector IS NOT NULL LIMIT 1""",
+                          (digest,VERSION)).fetchone()
+                    if ready:embeddings.activate(digest)
                 report["state"]="queue_empty"
                 break
             sha,tid=job
