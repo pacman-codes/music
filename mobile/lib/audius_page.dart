@@ -82,6 +82,7 @@ class _AudiusPageState extends State<AudiusPage> {
     setState(() {saving=true;tasteError=null;});
     try {
       await client.save(track,action=='clear'?null:action);
+      if(action=='never'||action=='interesting')await player.removeUpcomingAudius(track.id);
       if(mounted&&g==generation)setState(() {
         if(action=='clear'){decisions.remove(track.id);}else{decisions[track.id]=action;}
       });
@@ -109,7 +110,7 @@ class _AudiusPageState extends State<AudiusPage> {
       IconButton(onPressed: loading || saving ? null : load, icon: const Icon(Icons.refresh)),
     ]),
     body: Column(children: [
-      const Padding(padding: EdgeInsets.all(12), child: Text('Публичные потоки Audius. Онлайн-потоки Audius. Оценки сохраняются в LAIN. Воспроизведение продолжится в основном плеере.')),
+      const Padding(padding: EdgeInsets.all(12), child: Text('Онлайн-потоки Audius. Оценки сохраняются в LAIN. Воспроизведение продолжится в основном плеере.')),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: DropdownButton<String>(
         isExpanded: true, value: genre,
         items: AudiusDiscovery.genres.map((g) => DropdownMenuItem(value: g, child: Text(g))).toList(),
@@ -124,15 +125,15 @@ class _AudiusPageState extends State<AudiusPage> {
       if(tasteError!=null) Padding(padding:const EdgeInsets.all(8),child:Text(tasteError!)),
       SwitchListTile(dense:true,title:const Text('Показывать исключённые'),value:showHidden,onChanged:(v)=>setState(()=>showHidden=v)),
       if (error != null) Padding(padding: const EdgeInsets.all(12), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
-      if (selected != null) ListTile(
-        title:Text(selected!.title),subtitle:Text(selected!.artist+' · Audius'),
-        trailing:Wrap(spacing:0,children:[
+      if (selected != null) ...[
+        ListTile(dense:true,title:Text(selected!.title,maxLines:1,overflow:TextOverflow.ellipsis),subtitle:Text(selected!.artist+' · Audius')),
+        Row(mainAxisAlignment:MainAxisAlignment.center,children:[
           IconButton(onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous)),
           IconButton(onPressed:player.busy?null:player.engine.playing?player.pause:player.play,icon:Icon(player.engine.playing?Icons.pause:Icons.play_arrow)),
           IconButton(onPressed:player.busy?null:player.skipToNext,icon:const Icon(Icons.skip_next)),
           IconButton(onPressed:player.busy?null:player.stop,icon:const Icon(Icons.stop)),
         ]),
-      ),
+      ],
       if(player.error!=null&&player.audiusMode)Text(player.error!),
       Expanded(child: !loading && visible.isEmpty
         ? const Center(child: Text('Нет подходящих треков.'))
@@ -143,7 +144,7 @@ class _AudiusPageState extends State<AudiusPage> {
             title: Text(track.title), subtitle: Text(track.artist + (decisions[track.id]==null?'':' · '+(AudiusTaste.labels[decisions[track.id]]??''))),
             trailing:IconButton(tooltip:'Оценить',onPressed:!tasteReady||saving?null:()=>react(track),icon:const Icon(Icons.more_vert)),
             selected: selected?.id == track.id,
-            onTap: player.busy ? null : () => play(track),
+            onTap: player.busy || loading || saving ? null : () => play(track),
           );
         })),
     ]),
