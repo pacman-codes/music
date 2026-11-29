@@ -1,4 +1,4 @@
-import 'audius_collections_page.dart';
+import 'unified_reactions_page.dart';
 import 'dart:io';
 import 'android_updates.dart';
 import 'neural_taste_page.dart';
@@ -386,7 +386,7 @@ class _HomeState extends State<Home>{
   Widget playlistsPage()=>ListView(children:[
     if(playlistId==null)...[
       ListTile(leading:const Icon(Icons.download_done),title:const Text('Скачанная музыка'),onTap:showOffline),
-      ListTile(leading:const Icon(Icons.cloud),title:const Text('Онлайн-списки Audius'),subtitle:const Text('Пять списков по оценкам'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusCollectionsPage(player:player)))),
+      ListTile(leading:const Icon(Icons.cloud),title:const Text('Мои оценки'),subtitle:const Text('Медиатека, MusicBrainz и Audius'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>UnifiedReactionsPage(player:player)))),
       ListTile(leading:const Icon(Icons.add),title:const Text('Создать плейлист'),onTap:createPlaylist),
       for(final row in playlists)ListTile(leading:const Icon(Icons.queue_music),title:Text(row['name'] as String),
         subtitle:Text('${row['count']} треков'),onTap:()=>openPlaylist(row['id'] as int,row['name'] as String,0)),
