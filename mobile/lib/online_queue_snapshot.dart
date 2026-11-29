@@ -17,7 +17,7 @@ class OnlineQueueSnapshot {
     return {'version':2,'mode':mode,'index':index,'position_ms':finished?0:position.clamp(0,86400000),
       'entries':[for(final e in entries) e.local!=null
         ?{'source':'local','track':e.local!.toJson()}
-        :{'source':'audius','track':{'id':e.online!.id,'title':e.online!.title,'artist':e.online!.artist,'genre':e.online!.genre}}]};
+        :{'source':'audius','track':{'id':e.online!.id,'title':e.online!.title,'artist':e.online!.artist,'genre':e.online!.genre,if(e.online!.artwork.isNotEmpty)'artwork':e.online!.artwork,if(e.online!.thumbnail.isNotEmpty)'thumbnail':e.online!.thumbnail}}]};
   }
 
   static OnlineQueueSnapshot decode(Map<String,dynamic> raw){
@@ -39,7 +39,7 @@ class OnlineQueueSnapshot {
         if(genre is! String)throw const FormatException('Invalid genre');
         final parsed=AudiusDiscovery.parse({'data':[{'id':t['id'],'title':t['title'],'user':{'name':t['artist']},'genre':genre,'is_streamable':true}]},genre);
         if(parsed.length!=1)throw const FormatException('Invalid Audius metadata');
-        entry=MixedEntry.online(parsed.single);
+        entry=MixedEntry.online(parsed.single.withSavedArtwork(t['artwork'],t['thumbnail']));
       }else{throw const FormatException('Invalid source');}
       if(!seen.add(entry.key))throw const FormatException('Duplicate queue ID');
       entries.add(entry);
