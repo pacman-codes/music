@@ -61,7 +61,7 @@ class _AudiusPageState extends State<AudiusPage> with WidgetsBindingObserver {
       try {
         final client=taste;
         if(client==null) throw StateError('No LAIN session');
-        final saved=await client.decisions(requested);
+        final saved=await client.decisions(result);
         if(mounted && g==generation) setState(() {decisions=saved;tasteReady=true;});
       } catch (_) {
         if(mounted && g==generation) setState(() => tasteError='Оценки недоступны. Обнови список после обновления сервера.');
