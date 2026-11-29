@@ -9,7 +9,7 @@ def identity(row):
     return (" ".join(row["title"].casefold().split()), artist_key(row["artist"]))
 
 
-def rank_candidates(candidates, reactions, affinity):
+def rank_candidates(candidates, reactions, affinity, playback=()):
     """Only rank supplied candidates. Never infer recording identity from metadata."""
     artists, genres = defaultdict(float), defaultdict(float)
     blocked_names = set()
@@ -22,6 +22,20 @@ def rank_candidates(candidates, reactions, affinity):
         genres[row["genre"]] += w
         if status in ("never", "interesting", "later"):
             blocked_names.add(identity(row))
+
+    listened_artists, listened_genres, exposure = defaultdict(float), defaultdict(float), defaultdict(int)
+    for row in playback:
+        exposure[row["id"]] += 1
+        duration=row["duration_ms"]
+        if not duration or decisions.get(row["id"]) in ("never","interesting","later"):
+            continue
+        signal=0.0
+        if row["outcome"]=="complete" and row["listened_ms"]>=duration*.8:
+            signal=.5
+        elif row["outcome"]=="skip" and row["listened_ms"]<min(30000,duration*.25):
+            signal=-.5
+        listened_artists[artist_key(row["artist"])]+=signal
+        listened_genres[row["genre"]]+=signal*.25
 
     pool, seen_ids, seen_names = [], set(), set()
     for pos, row in enumerate(candidates):
@@ -40,7 +54,10 @@ def rank_candidates(candidates, reactions, affinity):
         genre_weight = max(-2.0, min(2.0, genres[genre] * 0.35))
         # Prefer discovery to replay; explicit feedback outranks weak imported likes.
         base = provider + local + genre_weight + (0.8 if status is None else -0.5)
+        listening=max(-1.5,min(1.5,listened_artists[artist]))+max(-.75,min(.75,listened_genres[genre]))
+        base += listening-min(2.0,exposure[ident]*.5)
         reasons = []
+        if listening > 0: reasons.append("positive_listening")
         if provider > 0: reasons.append("positive_artist_reactions")
         if local > 0: reasons.append("existing_taste_artist")
         if genre_weight > 0: reasons.append("preferred_genre")
