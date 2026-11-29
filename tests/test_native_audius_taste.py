@@ -63,3 +63,33 @@ def test_additional_music_genres_in_search_reactions_and_playback(tmp_path):
         report={**row,"provider_id":"abc","play_id":"b"*32,"event":"complete","listened_ms":90000,"duration_ms":100000}
         assert client.post("/v1/audius/playback",headers=h,json=report).status_code==200
         assert client.put("/v1/audius/reactions/def",headers=h,json={**row,"genre":"Podcasts","status":"add"}).status_code==422
+
+
+def test_reaction_collections_counts_pagination_and_move(tmp_path):
+    store=NativeStorage(Library(tmp_path/"music.db"),tmp_path/"audio")
+    with TestClient(create_app(tmp_path)) as client:
+        endpoint="/v1/audius/collections"
+        reactions="/v1/audius/reactions/"
+        assert client.get(endpoint).status_code==401
+        assert client.get(endpoint+"/add").status_code==401
+        tokens=[client.post("/v1/pair",json={"code":store.issue_pairing(),"label":label}).json()["token"]
+                for label in ("Phone","Other")]
+        h,h2=[{"Authorization":"Bearer "+token} for token in tokens]
+        payload={"title":"Track","artist":"Artist","genre":"Jungle","status":"add"}
+        for n in range(23):
+            assert client.put(reactions+f"a{n:02}",headers=h,json=payload).status_code==200
+        assert client.put(reactions+"later",headers=h,json={**payload,"status":"later"}).status_code==200
+        counts={r["status"]:r["count"] for r in client.get(endpoint,headers=h2).json()["results"]}
+        assert counts=={"add":23,"maybe":0,"later":1,"interesting":0,"never":0}
+        first=client.get(endpoint+"/add",headers=h2).json()
+        second=client.get(endpoint+"/add",headers=h2,params={"offset":first["next_offset"]}).json()
+        assert len(first["results"])==20 and first["has_more"]
+        assert len(second["results"])==3 and second["next_offset"] is None
+        assert len({r["id"] for r in first["results"]+second["results"]})==23
+        assert client.put(reactions+"a00",headers=h2,json={**payload,"status":"never"}).status_code==200
+        assert client.get(endpoint+"/never",headers=h).json()["results"][0]["id"]=="a00"
+        assert client.delete(reactions+"a00",headers=h).status_code==200
+        assert client.get(endpoint+"/never",headers=h2).json()["results"]==[]
+        assert client.get(endpoint+"/bad",headers=h).status_code==422
+        assert client.get(endpoint+"/add",headers=h,params={"limit":21}).status_code==422
+        assert store.library.all_tracks()==[]
