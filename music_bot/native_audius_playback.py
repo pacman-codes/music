@@ -1,5 +1,6 @@
 """Provider-specific listening sessions, idempotent and isolated from local IDs."""
 from typing import Literal
+from music_bot.audius_genres import AudiusGenre
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 from music_bot.recommend import artist_key
@@ -12,7 +13,7 @@ class AudiusPlayback(BaseModel):
     provider_id: str = Field(pattern=r"^[A-Za-z0-9]{1,32}$")
     title: str = Field(min_length=1,max_length=250)
     artist: str = Field(min_length=1,max_length=250)
-    genre: Literal["Drum & Bass","Jungle","Dubstep","Experimental"]
+    genre: AudiusGenre
     event: Literal["start","progress","skip","complete","stop"]
     listened_ms: int = Field(ge=2000,le=86400000,strict=True)
     duration_ms: int | None = Field(default=None,gt=0,le=86400000,strict=True)
