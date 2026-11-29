@@ -91,5 +91,6 @@ class AudiusPersonal {
     'existing_taste_artist':'Исполнитель в твоём профиле вкуса',
     'preferred_genre':'Жанр с положительными реакциями',
     'unrated':'Ещё не оценён',
+    'positive_listening':'По недавним прослушиваниям',
   };
 }
