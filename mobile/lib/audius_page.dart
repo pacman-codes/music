@@ -16,6 +16,7 @@ class _AudiusPageState extends State<AudiusPage> {
   LainPlayer get player=>widget.localPlayer;
   static const personalKey='personal';
   String genre = personalKey;
+  int onlinePercent=50;
   AudiusPersonal? personal;
   bool get isPersonal=>genre==personalKey;
   List<AudiusTrack> rows = [];
@@ -147,6 +148,10 @@ class _AudiusPageState extends State<AudiusPage> {
     if(isPersonal&&ranked.isNotEmpty&&!player.busy)await player.startAudius(ranked,radio:true);
   }
 
+  Future<void> startMixed()async{
+    if(isPersonal&&ranked.isNotEmpty&&!player.busy)await player.startMixed(ranked,onlinePercent:onlinePercent);
+  }
+
   @override Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Audius · новая музыка'), actions: [
       IconButton(onPressed: loading || saving ? null : load, icon: const Icon(Icons.refresh)),
@@ -165,6 +170,11 @@ class _AudiusPageState extends State<AudiusPage> {
       if (loading || player.busy || saving) const LinearProgressIndicator(),
       FilledButton.icon(onPressed:loading||saving||player.busy||ranked.isEmpty?null:playAll,icon:const Icon(Icons.play_arrow),label:const Text('Слушать подборку')),
       if(isPersonal) FilledButton.icon(onPressed:loading||saving||player.busy||ranked.isEmpty?null:startRadio,icon:const Icon(Icons.waves),label:const Text('Персональная онлайн-волна')),
+      if(isPersonal) ...[
+        Text('Доля Audius в смешанной подборке: $onlinePercent%'),
+        Slider(value:onlinePercent.toDouble(),min:25,max:75,divisions:2,label:'$onlinePercent%',onChanged:player.busy?null:(v)=>setState(()=>onlinePercent=v.round())),
+        OutlinedButton.icon(onPressed:loading||saving||player.busy||ranked.isEmpty?null:startMixed,icon:const Icon(Icons.shuffle),label:const Text('Смешать с медиатекой')),
+      ],
       if(player.radioLoading)const Text('Пополняем очередь…'),
       if(player.radioStatus!=null)Padding(padding:const EdgeInsets.all(8),child:Text(player.radioStatus!)),
       if(isPersonal&&personal!=null) Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Text('По исполнителям и жанрам · оценок Audius: ${personal!.reactionCount}')),
@@ -180,7 +190,7 @@ class _AudiusPageState extends State<AudiusPage> {
           IconButton(onPressed:player.busy?null:player.stop,icon:const Icon(Icons.stop)),
         ]),
       ],
-      if(player.error!=null&&player.audiusMode)Text(player.error!),
+      if(player.error!=null&&(player.audiusMode||player.mixedMode))Text(player.error!),
       Expanded(child: !loading && visible.isEmpty
         ? const Center(child: Text('Нет подходящих треков.'))
         : ListView.builder(itemCount: visible.length, itemBuilder: (_, i) {
