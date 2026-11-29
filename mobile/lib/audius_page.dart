@@ -14,14 +14,18 @@ class AudiusPage extends StatefulWidget {
 class _AudiusPageState extends State<AudiusPage> {
   final discovery = AudiusDiscovery();
   LainPlayer get player=>widget.localPlayer;
-  String genre = AudiusDiscovery.genres.first;
+  static const personalKey='personal';
+  String genre = personalKey;
+  AudiusPersonal? personal;
+  bool get isPersonal=>genre==personalKey;
   List<AudiusTrack> rows = [];
   AudiusTrack? get selected=>player.audiusCurrent;
   Map<String,String> decisions = {};
   bool saving = false, tasteReady = false, showHidden = false;
   String? tasteError;
   AudiusTaste? get taste {final api=widget.localPlayer.api;return api==null?null:AudiusTaste(api);}
-  List<AudiusTrack> get visible => showHidden ? rows : AudiusTaste.rank(rows, decisions);
+  List<AudiusTrack> get ranked => isPersonal ? (personal?.tracks??const <AudiusTrack>[]) : AudiusTaste.rank(rows,decisions);
+  List<AudiusTrack> get visible => showHidden ? rows : ranked;
   bool loading = false;
   String? error;
   int generation = 0;
@@ -44,8 +48,29 @@ class _AudiusPageState extends State<AudiusPage> {
   Future<void> load() async {
     final g = ++generation;
     final requested = genre;
-    setState(() {loading = true; error = null; rows = []; decisions = {}; tasteReady=false; tasteError=null;});
+    setState(() {loading = true; error = null; rows = []; decisions = {}; personal=null; tasteReady=false; tasteError=null;});
     try {
+      if(requested==personalKey){
+        final client=taste;
+        if(client==null)throw StateError('No LAIN session');
+        final candidates=<AudiusTrack>[];
+        var failures=0;
+        for(final gName in AudiusDiscovery.genres){
+          if(!mounted||g!=generation)return;
+          try{candidates.addAll(await discovery.trending(gName));}
+          catch(_){failures++;}
+        }
+        if(!mounted||g!=generation)return;
+        if(failures==AudiusDiscovery.genres.length)throw StateError('No genres available');
+        final ids=<String>{};
+        final unique=candidates.where((t)=>ids.add(t.id)).take(80).toList();
+        final result=await client.recommend(unique);
+        if(mounted&&g==generation)setState((){
+          rows=unique;personal=result;decisions=result.decisions;tasteReady=true;
+          if(failures>0)tasteError='Часть жанров временно недоступна.';
+        });
+        return;
+      }
       final result = await discovery.trending(requested);
       if (mounted && g == generation) setState(() => rows = result);
       try {
@@ -57,7 +82,7 @@ class _AudiusPageState extends State<AudiusPage> {
         if(mounted && g==generation) setState(() => tasteError='Оценки недоступны. Обнови список после обновления сервера.');
       }
     } catch (_) {
-      if (mounted && g == generation) setState(() => error = 'Каталог Audius недоступен. Повтори позже.');
+      if (mounted && g == generation) setState(() => error = requested==personalKey?'Персональная подборка недоступна. Проверь сервер или выбери жанр.':'Каталог Audius недоступен. Повтори позже.');
     } finally {
       if (mounted && g == generation) setState(() => loading = false);
     }
@@ -82,10 +107,22 @@ class _AudiusPageState extends State<AudiusPage> {
     setState(() {saving=true;tasteError=null;});
     try {
       await client.save(track,action=='clear'?null:action);
-      if(action=='never'||action=='interesting')await player.removeUpcomingAudius(track.id);
+      if(action=='never'||action=='interesting'||(isPersonal&&action=='later'))await player.removeUpcomingAudius(track.id);
       if(mounted&&g==generation)setState(() {
         if(action=='clear'){decisions.remove(track.id);}else{decisions[track.id]=action;}
+        if(personal!=null&&(action=='never'||action=='interesting'||action=='later')){
+          final old=personal!;
+          personal=AudiusPersonal(old.tracks.where((t)=>t.id!=track.id).toList(),decisions,old.reasons,old.reactionCount);
+        }
       });
+      if(isPersonal&&mounted&&g==generation){
+        try{
+          final updated=await client.recommend(rows);
+          if(mounted&&g==generation)setState((){personal=updated;decisions=updated.decisions;});
+        }catch(_){
+          if(mounted&&g==generation)setState(()=>tasteError='Оценка сохранена. Обнови подборку для пересчёта.');
+        }
+      }
     } catch (_) {
       if(mounted&&g==generation)setState(()=>tasteError='Не удалось сохранить оценку. Повтори попытку.');
     } finally {
@@ -95,13 +132,11 @@ class _AudiusPageState extends State<AudiusPage> {
 
   Future<void> play(AudiusTrack track) async {
     if(player.busy)return;
-    final ranked=AudiusTaste.rank(rows,decisions);
     final list=[track,...ranked.where((t)=>t.id!=track.id)];
     await player.startAudius(list);
   }
 
   Future<void> playAll() async{
-    final ranked=AudiusTaste.rank(rows,decisions);
     if(ranked.isNotEmpty&&!player.busy)await player.startAudius(ranked);
   }
 
@@ -113,7 +148,7 @@ class _AudiusPageState extends State<AudiusPage> {
       const Padding(padding: EdgeInsets.all(12), child: Text('Онлайн-потоки Audius. Оценки сохраняются в LAIN. Воспроизведение продолжится в основном плеере.')),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: DropdownButton<String>(
         isExpanded: true, value: genre,
-        items: AudiusDiscovery.genres.map((g) => DropdownMenuItem(value: g, child: Text(g))).toList(),
+        items: [const DropdownMenuItem(value:personalKey,child:Text('Для тебя')),...AudiusDiscovery.genres.map((g) => DropdownMenuItem(value: g, child: Text(g)))],
         onChanged: loading || saving ? null : (value) {
           if (value == null || value == genre) return;
           setState(() => genre = value);
@@ -121,7 +156,8 @@ class _AudiusPageState extends State<AudiusPage> {
         },
       )),
       if (loading || player.busy || saving) const LinearProgressIndicator(),
-      FilledButton.icon(onPressed:loading||player.busy||AudiusTaste.rank(rows,decisions).isEmpty?null:playAll,icon:const Icon(Icons.play_arrow),label:const Text('Слушать подборку')),
+      FilledButton.icon(onPressed:loading||saving||player.busy||ranked.isEmpty?null:playAll,icon:const Icon(Icons.play_arrow),label:const Text('Слушать подборку')),
+      if(isPersonal&&personal!=null) Padding(padding:const EdgeInsets.symmetric(horizontal:12),child:Text('По исполнителям и жанрам · оценок Audius: ${personal!.reactionCount}')),
       if(tasteError!=null) Padding(padding:const EdgeInsets.all(8),child:Text(tasteError!)),
       SwitchListTile(dense:true,title:const Text('Показывать исключённые'),value:showHidden,onChanged:(v)=>setState(()=>showHidden=v)),
       if (error != null) Padding(padding: const EdgeInsets.all(12), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
@@ -141,7 +177,7 @@ class _AudiusPageState extends State<AudiusPage> {
           final track = visible[i];
           return ListTile(
             leading: const Icon(Icons.play_circle_outline),
-            title: Text(track.title), subtitle: Text(track.artist + (decisions[track.id]==null?'':' · '+(AudiusTaste.labels[decisions[track.id]]??''))),
+            title: Text(track.title), subtitle: Text([track.artist,if(decisions[track.id]!=null)AudiusTaste.labels[decisions[track.id]]??'',if(isPersonal)...(personal?.reasons[track.id]??const <String>[]).map((reason)=>AudiusPersonal.labels[reason]).whereType<String>()].join(' · ')),
             trailing:IconButton(tooltip:'Оценить',onPressed:!tasteReady||saving?null:()=>react(track),icon:const Icon(Icons.more_vert)),
             selected: selected?.id == track.id,
             onTap: player.busy || loading || saving ? null : () => play(track),
