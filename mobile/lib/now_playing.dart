@@ -1,3 +1,4 @@
+import 'track_artwork.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'api.dart';
@@ -21,6 +22,7 @@ class NowPlayingPage extends StatefulWidget{
 class _NowPlayingPageState extends State<NowPlayingPage>{
   double? drag;
   int? dragTrack;
+  String? dragOnline;
   LainPlayer get player=>widget.player;
   @override Widget build(BuildContext context)=>ValueListenableBuilder<int>(
     valueListenable:player.changes,builder:(context,_,child){
@@ -31,10 +33,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
         IconButton(onPressed:track==null?null:()=>widget.feedback(track),icon:const Icon(Icons.more_horiz)),
       ]),body:track==null?const Center(child:Text('Выбери песню')):
       ListView(padding:const EdgeInsets.all(20),children:[
-        AspectRatio(aspectRatio:1,child:DecoratedBox(decoration:BoxDecoration(
-          gradient:const LinearGradient(colors:[Color(0xff3d285f),Color(0xff171421)],begin:Alignment.topLeft,end:Alignment.bottomRight),
-          borderRadius:BorderRadius.circular(24)),
-          child:const Center(child:Icon(Icons.album_rounded,size:140,color:Color(0xffc7b4ff))))),
+        LayoutBuilder(builder:(_,constraints)=>Center(child:TrackArtwork(urls:track.artwork,online:false,size:constraints.maxWidth.clamp(48,420).toDouble()))),
         const SizedBox(height:20),
         Text(track.title,style:Theme.of(context).textTheme.headlineMedium),
         Text(track.artist,style:Theme.of(context).textTheme.titleMedium),
@@ -48,7 +47,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
           final pos=value.clamp(0,duration).toDouble();
           return Column(children:[
             Slider(value:pos,max:duration>0?duration.toDouble():1,
-              onChanged:duration>0&&!player.busy?(v)=>setState((){drag=v;dragTrack=track.id;}):null,
+              onChanged:duration>0&&!player.busy?(v)=>setState((){drag=v;dragTrack=track.id;dragOnline=null;}):null,
               onChangeEnd:duration>0&&!player.busy?(v){setState(()=>drag=null);player.seek(Duration(milliseconds:v.round()));}:null),
             Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
               Text(clockLabel(duration==0?player.displayedPosition:pos.toInt())),
@@ -110,10 +109,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
       IconButton(onPressed:()=>onlineFeedback(track),tooltip:'Оценить',icon:const Icon(Icons.more_horiz)),
     ]),
     body:ListView(padding:const EdgeInsets.all(20),children:[
-      AspectRatio(aspectRatio:1,child:DecoratedBox(decoration:BoxDecoration(
-        gradient:const LinearGradient(colors:[Color(0xff3d285f),Color(0xff171421)]),
-        borderRadius:BorderRadius.circular(24)),
-        child:const Center(child:Icon(Icons.cloud_circle,size:140,color:Color(0xffc7b4ff))))),
+      LayoutBuilder(builder:(_,constraints)=>Center(child:TrackArtwork(urls:track.artwork,online:true,size:constraints.maxWidth.clamp(48,420).toDouble()))),
       const SizedBox(height:20),
       Text(track.title,style:Theme.of(context).textTheme.headlineMedium),
       Text(track.artist,style:Theme.of(context).textTheme.titleMedium),
@@ -123,7 +119,8 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
       if(player.radioStatus!=null)Text(player.radioStatus!),
       StreamBuilder<Duration>(stream:player.engine.positionStream,builder:(context,snapshot){
         final duration=player.engine.duration?.inMilliseconds??0;
-        final pos=player.displayedPosition.clamp(0,duration).toDouble();
+        final value=dragOnline==track.id&&drag!=null?drag!:player.displayedPosition.toDouble();
+        final pos=value.clamp(0,duration).toDouble();
         return Column(children:[
           Slider(value:pos,max:duration>0?duration.toDouble():1,
             onChanged:duration>0&&!player.busy?(v){}:null,
@@ -154,17 +151,17 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
   );
 
   Widget mixedUpcoming(int i,MixedEntry entry)=>ListTile(key:ValueKey(entry.key),
-    leading:Icon(entry.isOnline?Icons.cloud:Icons.music_note),title:Text(entry.title),subtitle:Text(entry.artist+(entry.isOnline?' · Audius':' · Медиатека')),
+    leading:TrackArtwork(urls:entry.online?.thumbnail??entry.local?.artwork??const [],online:entry.isOnline,size:44),title:Text(entry.title),subtitle:Text(entry.artist+(entry.isOnline?' · Audius':' · Медиатека')),
     onTap:(){if(i<player.mixedTracks.length&&player.mixedTracks[i].key==entry.key)player.skipToQueueItem(i);},
     trailing:IconButton(tooltip:'Убрать из очереди',icon:const Icon(Icons.close),onPressed:()=>player.removeUpcomingMixed(entry.key)));
 
-  Widget onlineUpcoming(int i,AudiusTrack track)=>ListTile(key:ValueKey(track.id),leading:const Icon(Icons.cloud),
+  Widget onlineUpcoming(int i,AudiusTrack track)=>ListTile(key:ValueKey(track.id),leading:TrackArtwork(urls:track.thumbnail,online:true,size:44),
     title:Text(track.title),subtitle:Text(track.artist),
     onTap:(){if(i<player.audiusTracks.length&&player.audiusTracks[i].id==track.id)player.skipToQueueItem(i);},
     trailing:IconButton(tooltip:'Убрать из очереди',icon:const Icon(Icons.close),onPressed:()=>player.removeUpcomingAudius(track.id)));
 
   Widget upcomingRow(int i,Track t)=>ListTile(key:ValueKey('$i:${t.id}'),
-    leading:const Icon(Icons.music_note),title:Text(t.title),subtitle:Text(t.artist),
+    leading:TrackArtwork(urls:t.artwork,online:false,size:44),title:Text(t.title),subtitle:Text(t.artist),
     onTap:(){if(i<player.tracks.length&&player.tracks[i].id==t.id)player.skipToQueueItem(i);},
     trailing:PopupMenuButton<String>(onSelected:(action){
       player.editUpcoming(i,t.id,action=='up'?-1:action=='down'?1:0);
