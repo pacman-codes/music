@@ -15,7 +15,7 @@ def artifact(tmp_path,code,content):
     apk.write_bytes(content)
     manifest=tmp_path/"android.json"
     manifest.write_text(json.dumps(dict(package="ink.soodoo.lain",version="0.2.0",
-      version_code=code,size=len(content),sha256=hashlib.sha256(content).hexdigest(),notes="Test")))
+      version_code=code,size=len(content),sha256=hashlib.sha256(content).hexdigest(),signer_sha256="a"*64,notes="Test")))
     return manifest,apk
 
 
@@ -44,6 +44,10 @@ def test_publish_authentication_and_monotonic_version(tmp_path):
         with pytest.raises(ValueError):publish(root,m,a)
         assert release(root)[0]["version_code"]==2
         m,a=artifact(tmp_path,3,b"new fixture")
+        changed=json.loads(m.read_text())
+        m.write_text(json.dumps({**changed,"signer_sha256":"b"*64}))
+        with pytest.raises(ValueError,match="Signing certificate changed"):publish(root,m,a)
+        m.write_text(json.dumps(changed))
         publish(root,m,a)
         assert client.get(download,headers=h).status_code==404
         assert client.get(endpoint,headers=h).json()["release"]["version_code"]==3
