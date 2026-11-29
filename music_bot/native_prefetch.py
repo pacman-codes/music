@@ -221,11 +221,15 @@ class Prefetch:
         return tid
 
     def jamendo_rows(self,rows):
+        if not rows:return []
         ready=self.store.available_ids()
+        ids=list(dict.fromkeys(row["id"] for row in rows))
+        placeholders=",".join("?" for _ in ids)
         with self.db.con() as db:
-            known={r["provider_id"]:dict(r) for r in db.execute("""SELECT j.*,t.title,t.artist,
+            known={r["provider_id"]:dict(r) for r in db.execute(f"""SELECT j.*,t.title,t.artist,
                 p.state FROM native_jamendo_tracks j JOIN tracks t ON t.id=j.track_id
-                LEFT JOIN native_prefetch_jobs p ON p.track_id=j.track_id""")}
+                LEFT JOIN native_prefetch_jobs p ON p.track_id=j.track_id
+                WHERE j.provider_id IN ({placeholders})""",ids)}
         result=[]
         for row in rows:
             saved=known.get(row["id"],{})
@@ -307,7 +311,8 @@ class Prefetch:
                 return None
             row=db.execute("""SELECT j.track_id,j.attempts,s.url FROM native_prefetch_jobs j
                        JOIN native_sources s USING(track_id) WHERE j.state='queued' AND j.due<=?
-                       ORDER BY j.due,j.track_id LIMIT 1""",(now,)).fetchone()
+                       AND ((s.url LIKE 'jamendo:%' AND ?) OR (s.url NOT LIKE 'jamendo:%' AND ?))
+                       ORDER BY j.due,j.track_id LIMIT 1""",(now,bool(jamendo.client_id()),bool(self.hosts))).fetchone()
             if not row:
                 return None
             db.execute("UPDATE native_prefetch_jobs SET state='running',attempts=attempts+1,lease=?,expires=? WHERE track_id=?",
