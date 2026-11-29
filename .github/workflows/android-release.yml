@@ -1,0 +1,140 @@
+name: lain-android-release
+on:
+  workflow_dispatch:
+    inputs:
+      signing:
+        description: Keep the permanent key local, or sign using protected environment secrets
+        required: true
+        default: local
+        type: choice
+        options:
+          - local
+          - github
+      version:
+        description: Release version (X.Y.Z)
+        required: true
+        type: string
+      version_code:
+        description: Strictly increasing Android build number
+        required: true
+        type: string
+      notes:
+        description: Release notes (up to 2000 characters)
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: lain-android-production-release
+  cancel-in-progress: false
+jobs:
+  signed-apk:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: android-release
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Validate release version
+        env:
+          VERSION: ${{ inputs.version }}
+          CODE: ${{ inputs.version_code }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          python3 -c 'import os,re; v,c,n=(os.environ[k] for k in ("VERSION","CODE","NOTES")); assert re.fullmatch(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}",v); assert re.fullmatch(r"[1-9][0-9]{0,9}",c) and 2<=int(c)<=2100000000; assert len(n)<=2000'
+      - name: Verify configured permanent key before building
+        if: inputs.signing == 'github'
+        env:
+          LAIN_KEYSTORE_B64: ${{ secrets.LAIN_ANDROID_KEYSTORE_B64 }}
+          LAIN_STORE_PASSWORD: ${{ secrets.LAIN_ANDROID_STORE_PASSWORD }}
+          LAIN_KEY_ALIAS: ${{ secrets.LAIN_ANDROID_KEY_ALIAS }}
+          LAIN_CERT_SHA256: ${{ vars.LAIN_ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$(mktemp)"
+          cert="$(mktemp)"
+          trap 'rm -f "$key" "$cert"' EXIT
+          test -n "$LAIN_KEYSTORE_B64"
+          test -n "$LAIN_STORE_PASSWORD"
+          test -n "$LAIN_KEY_ALIAS"
+          test -n "$LAIN_CERT_SHA256"
+          printf '%s' "$LAIN_KEYSTORE_B64" | base64 --decode > "$key"
+          keytool -exportcert -keystore "$key" -storepass:env LAIN_STORE_PASSWORD -alias "$LAIN_KEY_ALIAS" -file "$cert" >/dev/null
+          expected="$(printf '%s' "$LAIN_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          actual="$(sha256sum "$cert" | cut -d' ' -f1)"
+          test "$actual" = "$expected"
+          echo "Release key certificate matches the configured fingerprint."
+      - run: python3 tool/bootstrap.py
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
+      - run: flutter test
+      - name: Build release APK
+        env:
+          VERSION: ${{ inputs.version }}
+          CODE: ${{ inputs.version_code }}
+        run: flutter build apk --release --build-name "$VERSION" --build-number "$CODE"
+      - name: Sign and verify APK against permanent signing certificate
+        if: inputs.signing == 'github'
+        env:
+          LAIN_KEYSTORE_B64: ${{ secrets.LAIN_ANDROID_KEYSTORE_B64 }}
+          LAIN_STORE_PASSWORD: ${{ secrets.LAIN_ANDROID_STORE_PASSWORD }}
+          LAIN_KEY_PASSWORD: ${{ secrets.LAIN_ANDROID_KEY_PASSWORD }}
+          LAIN_KEY_ALIAS: ${{ secrets.LAIN_ANDROID_KEY_ALIAS }}
+          LAIN_CERT_SHA256: ${{ vars.LAIN_ANDROID_CERT_SHA256 }}
+          VERSION: ${{ inputs.version }}
+          CODE: ${{ inputs.version_code }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$(mktemp)"
+          trap 'rm -f "$key"' EXIT
+          test -n "$LAIN_KEYSTORE_B64"
+          test -n "$LAIN_STORE_PASSWORD"
+          test -n "$LAIN_KEY_PASSWORD"
+          test -n "$LAIN_KEY_ALIAS"
+          test -n "$LAIN_CERT_SHA256"
+          printf '%s' "$LAIN_KEYSTORE_B64" | base64 --decode > "$key"
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          test -x "$signer"
+          mkdir -p build/signed
+          "$signer" sign --ks "$key" --ks-key-alias "$LAIN_KEY_ALIAS" --ks-pass env:LAIN_STORE_PASSWORD --key-pass env:LAIN_KEY_PASSWORD --out build/signed/LAIN.apk build/app/outputs/flutter-apk/app-release.apk
+          python3 tool/release_artifact.py --apk build/signed/LAIN.apk --apksigner "$signer" \
+            --version "$VERSION" --version-code "$CODE" --certificate "$LAIN_CERT_SHA256" \
+            --notes="$NOTES" --output build/signed/android.json
+      - uses: actions/upload-artifact@v4
+        if: inputs.signing == 'github'
+        with:
+          name: LAIN-android-signed
+          path: |
+            mobile/build/signed/LAIN.apk
+            mobile/build/signed/android.json
+          if-no-files-found: error
+      - name: Prepare local-signing candidate (not a distributable update)
+        if: inputs.signing == 'local'
+        env:
+          VERSION: ${{ inputs.version }}
+          CODE: ${{ inputs.version_code }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/candidate
+          cp build/app/outputs/flutter-apk/app-release.apk build/candidate/LAIN-candidate.apk
+          printf 'Version: %s\nVersion code: %s\nNot a release. Sign locally before installation or publication.\n' "$VERSION" "$CODE" > build/candidate/README.txt
+      - uses: actions/upload-artifact@v4
+        if: inputs.signing == 'local'
+        with:
+          name: LAIN-android-candidate-NOT-FOR-INSTALLATION
+          path: mobile/build/candidate/
+          if-no-files-found: error

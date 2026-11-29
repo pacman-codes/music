@@ -1,22 +1,18 @@
+import 'track_artwork.dart';
+import 'artwork_urls.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
 import 'player.dart';
 import 'offline_page.dart';
+import 'audius_page.dart';
 
 /// Public Cover Art Archive thumbnails, never authenticated media URLs.
 class AlbumCover extends StatelessWidget{
   final dynamic urls;
   final double size;
   const AlbumCover({super.key,required this.urls,this.size=96});
-  @override Widget build(BuildContext context){
-    final list=urls is List?List<dynamic>.from(urls as List):<dynamic>[];
-    final safe=list.whereType<String>().where((s)=>RegExp(r'^https://coverartarchive\.org/(release|release-group)/[a-f0-9-]{36}/front-250$').hasMatch(s)).toList();
-    Widget fallback()=>SizedBox(width:size,height:size,child:ColoredBox(color:const Color(0xff29243a),child:Icon(Icons.album,size:size*0.6)));
-    Widget image(int i)=>i>=safe.length?fallback():Image.network(safe[i],width:size,height:size,fit:BoxFit.cover,
-      errorBuilder:(_,__,___)=>image(i+1));
-    return ClipRRect(borderRadius:BorderRadius.circular(10),child:image(0));
-  }
+  @override Widget build(BuildContext context)=>TrackArtwork(urls:ArtworkUrls.safeList(urls,online:false),online:false,size:size);
 }
 
 class CatalogPage extends StatefulWidget {
@@ -85,6 +81,7 @@ class _CatalogPageState extends State<CatalogPage> {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ArtistPage(api:api,player:widget.player,id:id)));
   }
   @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(12),children:[
+    ListTile(leading:const Icon(Icons.headphones),title:const Text('Новая музыка · Audius'),subtitle:const Text('Публичные онлайн-потоки'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:widget.player)))),
     SegmentedButton<String>(segments:const [
       ButtonSegment(value:'tracks',label:Text('Треки')),
       ButtonSegment(value:'albums',label:Text('Альбомы')),
@@ -254,7 +251,7 @@ class _AlbumPageState extends State<AlbumPage>{
   }
   List<dynamic> get rows=>(data?['tracks']??[]) as List;
   List<Track> get ready=>rows.where((r)=>r['playable']==true&&r['local_track_id']!=null)
-    .map((r)=>Track(r['local_track_id'] as int,r['title'] as String,r['artist'] as String,true,false,null,null)).toList();
+    .map((r)=>Track(r['local_track_id'] as int,r['title'] as String,r['artist'] as String,true,false,null,null,artwork:ArtworkUrls.safeList(data?['cover_urls'],online:false))).toList();
   Future<void> prepare()async{
     if(busy)return;
     if(!rows.any((r)=>r['playable']!=true&&r['preparable']==true))return;

@@ -1,0 +1,67 @@
+name: lain-android-upgrade-smoke
+on:
+  pull_request:
+    paths:
+      - 'mobile/lib/android_updates.dart'
+      - 'mobile/tool/android/**'
+      - 'mobile/tool/bootstrap.py'
+      - 'mobile/tool/release_artifact.py'
+      - '.github/workflows/android-upgrade-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: android-upgrade-smoke-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: python3 tool/bootstrap.py
+      - run: flutter pub get
+      - name: Build two test versions and sign with disposable keys
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lain-upgrade"
+          dir="$RUNNER_TEMP/lain-upgrade"
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          for name in same different; do
+            keytool -genkeypair -storetype PKCS12 -keystore "$dir/$name.p12" -storepass test-only -keypass test-only -alias lain-test -keyalg RSA -keysize 2048 -validity 2 -dname "CN=LAIN disposable $name"
+          done
+          keytool -exportcert -keystore "$dir/same.p12" -storepass test-only -alias lain-test -file "$dir/same.der"
+          cert="$(sha256sum "$dir/same.der" | cut -d' ' -f1)"
+          flutter build apk --debug --build-name 0.1.0 --build-number 1001
+          "$signer" sign --ks "$dir/same.p12" --ks-key-alias lain-test --ks-pass pass:test-only --key-pass pass:test-only --out "$dir/old.apk" build/app/outputs/flutter-apk/app-debug.apk
+          python3 tool/release_artifact.py --apk "$dir/old.apk" --apksigner "$signer" --version 0.1.0 --version-code 1001 --certificate "$cert" --output "$dir/old.json"
+          flutter build apk --debug --build-name 0.2.0 --build-number 1002
+          "$signer" sign --ks "$dir/same.p12" --ks-key-alias lain-test --ks-pass pass:test-only --key-pass pass:test-only --out "$dir/new.apk" build/app/outputs/flutter-apk/app-debug.apk
+          python3 tool/release_artifact.py --apk "$dir/new.apk" --apksigner "$signer" --version 0.2.0 --version-code 1002 --certificate "$cert" --output "$dir/new.json"
+          "$signer" sign --ks "$dir/different.p12" --ks-key-alias lain-test --ks-pass pass:test-only --key-pass pass:test-only --out "$dir/wrong.apk" build/app/outputs/flutter-apk/app-debug.apk
+          rm -f "$dir/"*.p12 "$dir/"*.der
+      - name: Enable KVM access for the disposable emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify Android preserves app data across an in-place signed upgrade
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash mobile/tool/verify_android_upgrade.sh

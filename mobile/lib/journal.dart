@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'api.dart';
+import 'audius.dart';
+import 'mixed_queue.dart';
+import 'online_queue_snapshot.dart';
 
 /// Device-private durable queue snapshot and bounded playback report outbox.
 /// Never stores credentials or creates playback events while restoring.
@@ -22,7 +25,7 @@ class SessionJournal{
     try{
       final rows=jsonDecode(await journal._outbox.readAsString()) as List;
       for(final row in rows.take(maxReports)){
-        if(row is Map&&row['track_id'] is int&&row['play_id'] is String&&row['event'] is String){
+        if(row is Map&&(row['track_id'] is int||row['provider_id'] is String)&&row['play_id'] is String&&row['event'] is String){
           journal._pending.add(Map<String,dynamic>.from(row));
         }
       }
@@ -44,8 +47,9 @@ class SessionJournal{
   }
   Future<Map<String,dynamic>?> readQueue()async{
     try{
+      if(await _queue.length()>2*1024*1024)return null;
       final data=jsonDecode(await _queue.readAsString()) as Map;
-      if(data['version']!=1)return null;
+      if(data['version']!=1&&data['version']!=2)return null;
       return Map<String,dynamic>.from(data);
     }catch(_){return null;}
   }
@@ -54,9 +58,23 @@ class SessionJournal{
       'index':index,'position_ms':position.clamp(0,86400000),'wave':wave,'offline':offline,'finished':finished};
     return _serial(()=>_write(_queue,data));
   }
+  Future<void> saveOnlineQueue(String mode,List<MixedEntry> entries,int index,int position,{required bool finished}){
+    final data=OnlineQueueSnapshot.encode(mode,entries,index,position,finished:finished);
+    return _serial(()=>_write(_queue,data));
+  }
   Future<void> report(Track track,String playId,String event,int listened,int? duration,{bool send=true})async{
     final row=<String,dynamic>{'track_id':track.id,'play_id':playId,'event':event,
       'listened_ms':listened.clamp(0,86400000),'duration_ms':duration==null||duration<=0?null:duration.clamp(1,86400000)};
+    await _reportRow(row,send:send);
+  }
+  Future<void> reportAudius(AudiusTrack track,String playId,String event,int listened,int? duration,{bool send=true})async{
+    final row=<String,dynamic>{'provider_id':track.id,'title':track.title,'artist':track.artist,'genre':track.genre,
+      'play_id':playId,'event':event,'listened_ms':listened.clamp(0,86400000),
+      'duration_ms':duration==null||duration<=0?null:duration.clamp(1,86400000)};
+    await _reportRow(row,send:send);
+  }
+  Future<void> _reportRow(Map<String,dynamic> row,{required bool send})async{
+    final playId=row['play_id'],event=row['event'];
     await _serial(()async{
       final next=[..._pending];
       // The server accepts a terminal event even if its start was lost.
@@ -82,11 +100,11 @@ class SessionJournal{
         final row=await _serial(()=>Future.value(_pending.isEmpty?null:Map<String,dynamic>.of(_pending.first)));
         if(row==null)break;
         try{
-          await api.request('POST','/v1/playback',body:row);
+          await api.request('POST',row['provider_id'] is String?'/v1/audius/playback':'/v1/playback',body:row);
         }on ApiError catch(e){
           // Invalid or removed tracks cannot be delivered; network/auth failures
           // retain reports for a later retry.
-          if(e.status!=404&&e.status!=422)break;
+          if(e.status!=404&&e.status!=422&&!(row['provider_id'] is String&&(e.status==409||e.status==507)))break;
         }catch(_){break;}
         await _serial(()async{
           final next=[..._pending];

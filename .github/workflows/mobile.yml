@@ -30,6 +30,24 @@ jobs:
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
       - run: flutter build apk --debug
+      - name: Exercise release manifest with a disposable signing key
+        run: |
+          set -euo pipefail
+          key="$RUNNER_TEMP/lain-test-only.p12"
+          keytool -genkeypair -storetype PKCS12 -keystore "$key" -storepass ci-test-only -keypass ci-test-only -alias lain-ci -keyalg RSA -keysize 2048 -validity 2 -dname "CN=LAIN CI test only"
+          keytool -exportcert -keystore "$key" -storepass ci-test-only -alias lain-ci -file "$RUNNER_TEMP/lain-test.der"
+          cert="$(sha256sum "$RUNNER_TEMP/lain-test.der" | cut -d' ' -f1)"
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          "$signer" sign --ks "$key" --ks-key-alias lain-ci --ks-pass pass:ci-test-only --key-pass pass:ci-test-only --out "$RUNNER_TEMP/lain-test.apk" build/app/outputs/flutter-apk/app-debug.apk
+          version="$(sed -n 's/^version: \([0-9.]*\)+.*$/\1/p' pubspec.yaml)"
+          code="$(sed -n 's/^version: .*+\([0-9]*\)$/\1/p' pubspec.yaml)"
+          python3 tool/release_artifact.py --apk "$RUNNER_TEMP/lain-test.apk" --apksigner "$signer" --version "$version" --version-code "$code" --certificate "$cert" --output "$RUNNER_TEMP/lain-test.json"
+          if python3 tool/release_artifact.py --apk "$RUNNER_TEMP/lain-test.apk" --apksigner "$signer" --version "$version" --version-code "$code" --certificate "$(printf '%064d' 0)" --output "$RUNNER_TEMP/rejected.json"; then
+            echo "Unexpected acceptance of wrong certificate"
+            exit 1
+          fi
+          rm -f "$key" "$RUNNER_TEMP/lain-test.der" "$RUNNER_TEMP/lain-test.apk"
+
       - uses: actions/upload-artifact@v4
         with:
           name: LAIN-android-debug

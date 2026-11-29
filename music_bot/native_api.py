@@ -17,6 +17,9 @@ from music_bot.native_playback import NativePlayback
 from music_bot.native_media import MediaProcessor
 from music_bot.native_embeddings import Embeddings
 from music_bot.native_sync import install_sync
+from music_bot.native_updates import install_updates
+from music_bot.native_collections import install_collections
+from music_bot.native_audius_taste import install_audius_taste
 from music_bot.native_prefetch import Prefetch, configured_hosts
 from music_bot.selection import select_wave_batch
 from music_bot.storage import Library
@@ -79,6 +82,7 @@ def create_app(root: Path | None = None, catalog=None):
         return device
 
     auth = Depends(owner)
+    install_updates(app,root,auth)
 
     @app.middleware("http")
     async def headers(request,call_next):
@@ -156,6 +160,19 @@ def create_app(root: Path | None = None, catalog=None):
         embeddings.request(payload.track_ids)
         return {"results":[{"track_id":tid,**media.info(tid)} for tid in payload.track_ids]}
 
+    @app.get("/v1/neural/for-you",dependencies=[auth])
+    def neural_for_you():
+        profile=embeddings.personal()
+        available=store.available_ids()
+        results=[]
+        for row in profile["results"]:
+            track=db.get_track(row["id"])
+            seed=db.get_track(row["seed_id"])
+            if not track or not seed or track.id not in available:continue
+            results.append({**public([track],available)[0],"affinity":row["affinity"],
+                            "seed_title":seed.title,"seed_artist":seed.artist})
+        return {**profile,"results":results}
+
     @app.get("/v1/tracks/{track_id}/analysis",dependencies=[auth])
     def analysis(track_id: int):
         if not 0<track_id<=9223372036854775807 or not db.get_track(track_id):
@@ -201,8 +218,9 @@ def create_app(root: Path | None = None, catalog=None):
 
     def native_context():
         affinity=media.affinity()
-        for tid,weight in embeddings.affinity().items():
-            affinity[tid]=max(affinity.get(tid,0.0),weight)
+        # Prefer actual neural evidence where present, including a zero score;
+        # classical descriptors remain a fallback for unanalyzed tracks.
+        affinity.update(embeddings.affinity())
         return {**playback.context(db.get_wave_settings()["repeat_window"]),"acoustic_affinity":affinity}
 
     @app.get("/v1/wave",dependencies=[auth])
@@ -275,4 +293,6 @@ def create_app(root: Path | None = None, catalog=None):
 
     install_native_catalog(app,db,store,prefetch,catalog_client,auth,public)
     install_sync(app,db,store,auth,public)
+    install_audius_taste(app,db,auth)
+    install_collections(app,db,store,auth,public)
     return app

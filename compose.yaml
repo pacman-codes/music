@@ -136,6 +136,8 @@ services:
       - /tmp:size=16m,mode=1777
     cpus: 0.75
     mem_limit: 1024m
+    # Do not let optional inference cause host-wide swap thrashing.
+    memswap_limit: 1024m
     pids_limit: 64
     security_opt:
       - no-new-privileges:true
