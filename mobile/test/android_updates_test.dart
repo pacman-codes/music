@@ -28,6 +28,22 @@ void main(){
       {...base,'signer_sha256':'invalid'},
     ]){expect(()=>AndroidRelease.parse(invalid),throwsFormatException);}
   });
+  test('foreground discovery is throttled and failures remain nonblocking',()async{
+    final gate=UpdateCheckGate();
+    final now=DateTime.utc(2026,1,1);
+    var calls=0;
+    Future<AndroidUpdateCheck> check()async{
+      calls++;
+      return const AndroidUpdateCheck({'version_code':1},null);
+    }
+    expect(await gate.run(check,now:now),isNotNull);
+    expect(await gate.run(check,now:now.add(const Duration(hours:1))),isNull);
+    expect(calls,1);
+    expect(await gate.run(check,now:now.add(const Duration(hours:6))),isNotNull);
+    expect(calls,2);
+    expect(await gate.run(()async=>throw StateError('offline'),now:now.add(const Duration(hours:12))),isNull);
+    expect(await gate.run(check,now:now.add(const Duration(hours:13))),isNull);
+  });
   test('download validates same-origin authenticated APK and digest',()async{
     final bytes=utf8.encode('fixture');
     final release=releaseFor(bytes);
