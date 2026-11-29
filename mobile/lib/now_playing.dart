@@ -4,6 +4,7 @@ import 'api.dart';
 import 'player.dart';
 import 'audius.dart';
 import 'audius_taste.dart';
+import 'mixed_queue.dart';
 
 String clockLabel(int ms){
   final seconds=ms.clamp(0,86400000).toInt()~/1000;
@@ -38,6 +39,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
         Text(track.title,style:Theme.of(context).textTheme.headlineMedium),
         Text(track.artist,style:Theme.of(context).textTheme.titleMedium),
         if(player.offlineOnly)const Text('Офлайн · скачанный файл'),
+        if(player.mixedMode)const Text('Смешанная подборка · медиатека'),
         StreamBuilder<Duration>(stream:player.engine.positionStream,builder:(context,snapshot){
           final duration=player.engine.duration?.inMilliseconds??0;
           final value=dragTrack==track.id&&drag!=null?drag!:player.displayedPosition.toDouble();
@@ -69,6 +71,9 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
         if(player.error!=null)Text(player.error!),
         const Divider(),Text('Следующие треки',style:Theme.of(context).textTheme.titleLarge),
         if(player.preparing.isNotEmpty)Text('На сервере подготавливается: ${player.preparing.length}'),
+        if(player.mixedMode)...[
+          for(var i=player.index+1;i<player.mixedTracks.length;i++)mixedUpcoming(i,player.mixedTracks[i]),
+        ],
         for(var i=player.index+1;i<player.tracks.length;i++)
           upcomingRow(i,player.tracks[i]),
       ]));
@@ -110,7 +115,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
       const SizedBox(height:20),
       Text(track.title,style:Theme.of(context).textTheme.headlineMedium),
       Text(track.artist,style:Theme.of(context).textTheme.titleMedium),
-      Text(player.audiusRadioActive?'Audius · персональная онлайн-волна':'Audius · онлайн, без офлайн-файла'),
+      Text(player.mixedMode?'Смешанная подборка · Audius':player.audiusRadioActive?'Audius · персональная онлайн-волна':'Audius · онлайн, без офлайн-файла'),
       if(player.radioLoading)const Text('Пополняем очередь…'),
       if(player.radioStatus!=null)Text(player.radioStatus!),
       StreamBuilder<Duration>(stream:player.engine.positionStream,builder:(context,snapshot){
@@ -137,10 +142,18 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
       Row(children:[const Icon(Icons.volume_down),Expanded(child:Slider(value:player.volume,min:0,max:1,onChanged:(v)=>player.setVolume(v))),const Icon(Icons.volume_up)]),
       if(player.error!=null)Text(player.error!),
       const Divider(),Text('Следующие треки',style:Theme.of(context).textTheme.titleLarge),
+      if(player.mixedMode)...[
+        for(var i=player.index+1;i<player.mixedTracks.length;i++)mixedUpcoming(i,player.mixedTracks[i]),
+      ],
       for(var i=player.index+1;i<player.audiusTracks.length;i++)
         onlineUpcoming(i,player.audiusTracks[i]),
     ]),
   );
+
+  Widget mixedUpcoming(int i,MixedEntry entry)=>ListTile(key:ValueKey(entry.key),
+    leading:Icon(entry.isOnline?Icons.cloud:Icons.music_note),title:Text(entry.title),subtitle:Text(entry.artist+(entry.isOnline?' · Audius':' · Медиатека')),
+    onTap:(){if(i<player.mixedTracks.length&&player.mixedTracks[i].key==entry.key)player.skipToQueueItem(i);},
+    trailing:IconButton(tooltip:'Убрать из очереди',icon:const Icon(Icons.close),onPressed:()=>player.removeUpcomingMixed(entry.key)));
 
   Widget onlineUpcoming(int i,AudiusTrack track)=>ListTile(key:ValueKey(track.id),leading:const Icon(Icons.cloud),
     title:Text(track.title),subtitle:Text(track.artist),
