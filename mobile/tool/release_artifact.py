@@ -19,9 +19,23 @@ def build_manifest(apk, signer_tool, version, code, expected, notes):
         raise ValueError("Invalid APK size")
     output=subprocess.run([str(signer_tool),"verify","--verbose","--print-certs",str(apk)],
         check=True,capture_output=True,text=True,timeout=60).stdout
-    certs=re.findall(r"^Signer #[0-9]+ certificate SHA-256 digest: ([a-fA-F0-9]{64})\s*$",output,re.M)
-    if [c.lower() for c in certs]!=[expected]:
-        raise ValueError("APK signing certificate differs from trusted fingerprint")
+    # Recent SDK versions may label verified certificates by signature scheme
+    # rather than by a numeric signer. Reject all different signer digests;
+    # never accept a source stamp as the application signing identity.
+    certs=[]
+    for line in output.splitlines():
+        if "certificate SHA-256 digest:" not in line or line.startswith("Source Stamp Signer"):
+            continue
+        label, value=line.split("certificate SHA-256 digest:",1)
+        if not re.fullmatch(r"(?:Signer #[0-9]+|Signer \(minSdkVersion=[^)]*\)|V[1-4](?:\.[0-9]+)? Signer(?: #[0-9]+)?):?\s*",label.strip()):
+            raise ValueError("Unrecognized APK signer label: "+label.strip())
+        fingerprint=value.strip().replace(":","").lower()
+        if not re.fullmatch(r"[a-f0-9]{64}",fingerprint):
+            raise ValueError("Malformed signer fingerprint")
+        certs.append(fingerprint)
+    count=re.search(r"^Number of signers:\s*(\d+)\s*$",output,re.M)
+    if not certs or set(certs)!={expected} or (count and count.group(1)!="1"):
+        raise ValueError("APK signing certificate differs from trusted fingerprint; observed: "+", ".join(certs))
     aapt=signer_tool.with_name("aapt.exe" if signer_tool.suffix==".bat" else "aapt")
     badging=subprocess.run([str(aapt),"dump","badging",str(apk)],check=True,capture_output=True,text=True,timeout=30).stdout
     identity=re.search(r"^package: name='([^']+)' versionCode='([^']+)' versionName='([^']+)'",badging,re.M)
