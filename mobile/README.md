@@ -238,3 +238,23 @@ For a new permanent key, use local JDK keytool outside the repository, e.g. `key
 ### Foreground update notice and upgrade smoke test
 
 On Android, the paired home screen checks the authenticated update manifest on startup and foreground resume, at most once per six hours during that app session. Failures are nonblocking; no background service, automatic APK download or forced installation. The notice is dismissible for the current version until another app launch; manual checks in Profile remain available. A mismatched signer produces an incompatibility notice rather than a download. The dedicated lain-android-upgrade-smoke workflow builds two debug APKs with different version codes and the same disposable CI certificate, and a third APK with a different disposable certificate. A fresh Android emulator verifies in-place ADB installation, preservation of a private app marker, the new installed version code, and rejection of the differently signed APK. These APKs and keys are test-only, not production release artifacts. The smoke test does not exercise the full system installer UI, physical-device playback or production credentials. The first signed release still requires checking the installed APK fingerprint, selecting/backing up a permanent signing key, and configuring the protected release environment.
+
+### Local signing option (recommended for the first stable release)
+
+The manual main-only `lain-android-release` workflow now has a `signing` choice. The default `local` builds an optimized release candidate without using the permanent key and uploads LAIN-android-candidate-NOT-FOR-INSTALLATION. Its APK may still carry Flutter's disposable build signature; it is not suitable for installation or publication. The alternative `github` uses protected environment secrets, checks their certificate before building, and creates the signed release artifact. Both modes are deliberately operator-triggered and serialized; neither deploys anything. The local mode can use the same protected environment without adding signing secrets.
+
+On Windows with Android SDK build-tools, JDK keytool and Python 3.11+, inspect the installed APK and compare a candidate local key:
+
+```powershell
+powershell -NoProfile -File mobile/tool/android-signing-diagnose.ps1 -Keystore 'C:\private\lain-release.p12' -KeyAlias lain-release
+````
+
+A matching fingerprint does not prove possession of a usable private key; actual signing verifies that. If the installed signer is unavailable, plan the one-time migration described above. Keep the existing app installed until the verified release is available. The first release version code must be greater than the installed one.
+
+After obtaining the trusted release candidate from GitHub Actions, sign locally (example version only; use the actual build version and higher version code):
+
+```powershell
+powershell -NoProfile -File mobile/tool/sign-android-release.ps1 -CandidateApk 'C:\release\LAIN-candidate.apk' -Keystore 'C:\private\lain-release.p12' -KeyAlias lain-release -CertificateSha256 '<trusted-certificate-fingerprint>' -Version 0.2.0 -VersionCode 2 -OutputDirectory 'C:\release\signed-0.2.0'
+````
+
+The script prompts for passwords using Android/JDK tools, validates the selected certificate before signing, verifies actual APK package/version/signer and computes SHA-256 using release_artifact.py. It creates a new output directory only after successful verification, containing LAIN.apk and android.json; it refuses to overwrite an existing output. Keep the private keystore outside the checkout and never upload it to the VPS. The candidate must come from the trusted, reviewed main branch; signing arbitrary APKs is unsafe. The signed pair can then be published through the existing operator-only publisher. Local signing script and GitHub release modes still require a real operator run; no permanent key has been generated as part of this change.
