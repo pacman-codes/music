@@ -1,54 +1,44 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:just_audio/just_audio.dart';
 import 'audius.dart';
 import 'audius_taste.dart';
 import 'player.dart';
 
-/// Deliberately foreground-only: no offline files, journal, or local track IDs.
+/// Uses the common LAIN player, with a provider-only online queue.
 class AudiusPage extends StatefulWidget {
   final LainPlayer localPlayer;
   const AudiusPage({super.key, required this.localPlayer});
   @override State<AudiusPage> createState() => _AudiusPageState();
 }
 
-class _AudiusPageState extends State<AudiusPage> with WidgetsBindingObserver {
+class _AudiusPageState extends State<AudiusPage> {
   final discovery = AudiusDiscovery();
-  final audio = AudioPlayer();
-  late final StreamSubscription<bool> localPlaying;
+  LainPlayer get player=>widget.localPlayer;
   String genre = AudiusDiscovery.genres.first;
   List<AudiusTrack> rows = [];
-  AudiusTrack? selected;
+  AudiusTrack? get selected=>player.audiusCurrent;
   Map<String,String> decisions = {};
   bool saving = false, tasteReady = false, showHidden = false;
   String? tasteError;
   AudiusTaste? get taste {final api=widget.localPlayer.api;return api==null?null:AudiusTaste(api);}
   List<AudiusTrack> get visible => showHidden ? rows : AudiusTaste.rank(rows, decisions);
-  bool loading = false, preparing = false, foreground = true;
+  bool loading = false;
   String? error;
-  int generation = 0, playbackGeneration = 0;
+  int generation = 0;
 
   @override void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    localPlaying = widget.localPlayer.engine.playingStream.listen((playing) {
-      if (playing && mounted && (selected!=null||preparing)) unawaited(stop());
-    });
+    player.changes.addListener(playerChanged);
     unawaited(load());
   }
 
-  @override void dispose() {
-    generation++; playbackGeneration++;
-    WidgetsBinding.instance.removeObserver(this);
-    unawaited(localPlaying.cancel());
-    discovery.close();
-    unawaited(audio.dispose());
-    super.dispose();
-  }
+  void playerChanged(){if(mounted)setState((){});}
 
-  @override void didChangeAppLifecycleState(AppLifecycleState state) {
-    foreground = state == AppLifecycleState.resumed;
-    if (!foreground) unawaited(stop());
+  @override void dispose() {
+    generation++;
+    player.changes.removeListener(playerChanged);
+    discovery.close();
+    super.dispose();
   }
 
   Future<void> load() async {
@@ -102,35 +92,16 @@ class _AudiusPageState extends State<AudiusPage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> stop() async {
-    playbackGeneration++;
-    if (mounted) setState(() {selected = null; preparing = false;});
-    try {await audio.stop();} catch (_) {}
+  Future<void> play(AudiusTrack track) async {
+    if(player.busy)return;
+    final ranked=AudiusTaste.rank(rows,decisions);
+    final list=[track,...ranked.where((t)=>t.id!=track.id)];
+    await player.startAudius(list);
   }
 
-  Future<void> play(AudiusTrack track) async {
-    if (!foreground || preparing) return;
-    final g = ++playbackGeneration;
-    setState(() {preparing = true; selected = track; error = null;});
-    try {
-      await widget.localPlayer.pause();
-      if (!mounted || !foreground || g != playbackGeneration || widget.localPlayer.engine.playing) return;
-      await audio.stop();
-      if (!mounted || g != playbackGeneration) return;
-      // Only the official public endpoint, no Authorization, LAIN headers or caching.
-      await audio.setAudioSource(AudioSource.uri(track.streamUri)).timeout(const Duration(seconds: 25));
-      if (!mounted || !foreground || g != playbackGeneration || widget.localPlayer.engine.playing) {
-        return;
-      }
-      unawaited(audio.play().catchError((Object e) {
-        if (mounted && g == playbackGeneration) setState(() => error = 'Поток Audius недоступен.');
-      }));
-    } catch (_) {
-      if (mounted && g == playbackGeneration) setState(() {error = 'Не удалось открыть поток Audius.'; selected = null;});
-      if (mounted && g == playbackGeneration) {try {await audio.stop();} catch (_) {}}
-    } finally {
-      if (mounted && g == playbackGeneration) setState(() => preparing = false);
-    }
+  Future<void> playAll() async{
+    final ranked=AudiusTaste.rank(rows,decisions);
+    if(ranked.isNotEmpty&&!player.busy)await player.startAudius(ranked);
   }
 
   @override Widget build(BuildContext context) => Scaffold(
@@ -138,7 +109,7 @@ class _AudiusPageState extends State<AudiusPage> with WidgetsBindingObserver {
       IconButton(onPressed: loading || saving ? null : load, icon: const Icon(Icons.refresh)),
     ]),
     body: Column(children: [
-      const Padding(padding: EdgeInsets.all(12), child: Text('Публичные потоки Audius. Только онлайн, без загрузки в медиатеку. Оценки сохраняются в LAIN. При выходе с экрана воспроизведение остановится.')),
+      const Padding(padding: EdgeInsets.all(12), child: Text('Публичные потоки Audius. Онлайн-потоки Audius. Оценки сохраняются в LAIN. Воспроизведение продолжится в основном плеере.')),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: DropdownButton<String>(
         isExpanded: true, value: genre,
         items: AudiusDiscovery.genres.map((g) => DropdownMenuItem(value: g, child: Text(g))).toList(),
@@ -148,18 +119,21 @@ class _AudiusPageState extends State<AudiusPage> with WidgetsBindingObserver {
           unawaited(load());
         },
       )),
-      if (loading || preparing || saving) const LinearProgressIndicator(),
+      if (loading || player.busy || saving) const LinearProgressIndicator(),
+      FilledButton.icon(onPressed:loading||player.busy||AudiusTaste.rank(rows,decisions).isEmpty?null:playAll,icon:const Icon(Icons.play_arrow),label:const Text('Слушать подборку')),
       if(tasteError!=null) Padding(padding:const EdgeInsets.all(8),child:Text(tasteError!)),
       SwitchListTile(dense:true,title:const Text('Показывать исключённые'),value:showHidden,onChanged:(v)=>setState(()=>showHidden=v)),
       if (error != null) Padding(padding: const EdgeInsets.all(12), child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
-      if (selected != null) StreamBuilder<PlayerState>(
-        stream: audio.playerStateStream,
-        builder: (_, snapshot) => ListTile(
-          title: Text(selected?.title ?? ''),
-          subtitle: Text(preparing ? 'Подключение…' : snapshot.data?.processingState == ProcessingState.completed ? 'Завершено' : snapshot.data?.playing == true ? 'Воспроизводится' : 'Остановлено'),
-          trailing: IconButton(onPressed: stop, icon: const Icon(Icons.stop)),
-        ),
+      if (selected != null) ListTile(
+        title:Text(selected!.title),subtitle:Text(selected!.artist+' · Audius'),
+        trailing:Wrap(spacing:0,children:[
+          IconButton(onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous)),
+          IconButton(onPressed:player.busy?null:player.engine.playing?player.pause:player.play,icon:Icon(player.engine.playing?Icons.pause:Icons.play_arrow)),
+          IconButton(onPressed:player.busy?null:player.skipToNext,icon:const Icon(Icons.skip_next)),
+          IconButton(onPressed:player.busy?null:player.stop,icon:const Icon(Icons.stop)),
+        ]),
       ),
+      if(player.error!=null&&player.audiusMode)Text(player.error!),
       Expanded(child: !loading && visible.isEmpty
         ? const Center(child: Text('Нет подходящих треков.'))
         : ListView.builder(itemCount: visible.length, itemBuilder: (_, i) {
@@ -169,7 +143,7 @@ class _AudiusPageState extends State<AudiusPage> with WidgetsBindingObserver {
             title: Text(track.title), subtitle: Text(track.artist + (decisions[track.id]==null?'':' · '+(AudiusTaste.labels[decisions[track.id]]??''))),
             trailing:IconButton(tooltip:'Оценить',onPressed:!tasteReady||saving?null:()=>react(track),icon:const Icon(Icons.more_vert)),
             selected: selected?.id == track.id,
-            onTap: preparing ? null : () => play(track),
+            onTap: player.busy ? null : () => play(track),
           );
         })),
     ]),
