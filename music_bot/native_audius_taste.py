@@ -1,0 +1,57 @@
+"""Private, provider-specific taste data; never creates local audio records."""
+from typing import Literal
+from fastapi import HTTPException, Query
+from pydantic import BaseModel, Field
+import re
+
+GENRES = ("Drum & Bass", "Jungle", "Dubstep", "Experimental")
+ID = re.compile(r"[A-Za-z0-9]{1,32}\Z")
+MAX_REACTIONS = 10000
+
+
+class AudiusReaction(BaseModel):
+    title: str = Field(min_length=1,max_length=250)
+    artist: str = Field(min_length=1,max_length=250)
+    genre: Literal["Drum & Bass","Jungle","Dubstep","Experimental"]
+    status: Literal["add","maybe","never","later","interesting"]
+
+
+def install_audius_taste(app, db, auth):
+    with db.con() as con:
+        con.execute("""CREATE TABLE IF NOT EXISTS native_audius_reactions(
+            provider_id TEXT PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL,
+            genre TEXT NOT NULL, status TEXT NOT NULL,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+
+    @app.get("/v1/audius/reactions",dependencies=[auth])
+    def reactions(genre: Literal["Drum & Bass","Jungle","Dubstep","Experimental"] | None = None,
+                  offset: int = Query(0,ge=0,le=MAX_REACTIONS)):
+        with db.con() as con:
+            rows=con.execute("""SELECT provider_id AS id,title,artist,genre,status,updated_at
+                FROM native_audius_reactions WHERE (? IS NULL OR genre=?)
+                ORDER BY updated_at DESC,provider_id LIMIT 101 OFFSET ?""",
+                (genre,genre,offset)).fetchall()
+        return {"results":[dict(row) for row in rows[:100]],"has_more":len(rows)>100}
+
+    @app.put("/v1/audius/reactions/{ident}",dependencies=[auth])
+    def react(ident: str, payload: AudiusReaction):
+        if not ID.fullmatch(ident) or not payload.title.strip() or not payload.artist.strip():
+            raise HTTPException(422,"Invalid track metadata")
+        with db.con() as con:
+            con.execute("BEGIN IMMEDIATE")
+            exists=con.execute("SELECT 1 FROM native_audius_reactions WHERE provider_id=?",(ident,)).fetchone()
+            if not exists and con.execute("SELECT COUNT(*) FROM native_audius_reactions").fetchone()[0]>=MAX_REACTIONS:
+                raise HTTPException(409,"Reaction limit reached")
+            con.execute("""INSERT INTO native_audius_reactions(provider_id,title,artist,genre,status)
+                VALUES(?,?,?,?,?) ON CONFLICT(provider_id) DO UPDATE SET title=excluded.title,
+                artist=excluded.artist,genre=excluded.genre,status=excluded.status,updated_at=CURRENT_TIMESTAMP""",
+                (ident,payload.title.strip(),payload.artist.strip(),payload.genre,payload.status))
+        return {"ok":True}
+
+    @app.delete("/v1/audius/reactions/{ident}",dependencies=[auth])
+    def clear(ident: str):
+        if not ID.fullmatch(ident):
+            raise HTTPException(422,"Invalid track ID")
+        with db.con() as con:
+            con.execute("DELETE FROM native_audius_reactions WHERE provider_id=?",(ident,))
+        return {"ok":True}
