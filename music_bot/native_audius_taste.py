@@ -50,6 +50,26 @@ def install_audius_taste(app, db, auth):
         _,_,_,_,prefs=current_context(db)
         return rank_candidates(candidates,reactions,prefs["artist_affinity"],recent_signals(db))
 
+    @app.get("/v1/audius/collections",dependencies=[auth])
+    def collections():
+        with db.con() as con:
+            counts={r[0]:r[1] for r in con.execute(
+                "SELECT status,COUNT(*) FROM native_audius_reactions GROUP BY status")}
+        return {"results":[{"status":s,"count":counts.get(s,0)}
+                            for s in ("add","maybe","later","interesting","never")]}
+
+    @app.get("/v1/audius/collections/{status}",dependencies=[auth])
+    def collection(status: Literal["add","maybe","later","interesting","never"],
+                   offset: int = Query(0,ge=0,le=MAX_REACTIONS),
+                   limit: int = Query(20,ge=1,le=20)):
+        with db.con() as con:
+            rows=con.execute("""SELECT provider_id AS id,title,artist,genre,status,updated_at
+                FROM native_audius_reactions WHERE status=?
+                ORDER BY updated_at DESC,provider_id LIMIT ? OFFSET ?""",
+                (status,limit+1,offset)).fetchall()
+        return {"results":[dict(r) for r in rows[:limit]],"has_more":len(rows)>limit,
+                "next_offset":offset+limit if len(rows)>limit else None}
+
     @app.get("/v1/audius/reactions",dependencies=[auth])
     def reactions(genre: AudiusGenre | None = None,
                   offset: int = Query(0,ge=0,le=MAX_REACTIONS), ids: str | None = Query(None,max_length=659)):
