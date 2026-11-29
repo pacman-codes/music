@@ -1,3 +1,5 @@
+import 'track_artwork.dart';
+import 'artwork_urls.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'api.dart';
@@ -10,14 +12,7 @@ class AlbumCover extends StatelessWidget{
   final dynamic urls;
   final double size;
   const AlbumCover({super.key,required this.urls,this.size=96});
-  @override Widget build(BuildContext context){
-    final list=urls is List?List<dynamic>.from(urls as List):<dynamic>[];
-    final safe=list.whereType<String>().where((s)=>RegExp(r'^https://coverartarchive\.org/(release|release-group)/[a-f0-9-]{36}/front-250$').hasMatch(s)).toList();
-    Widget fallback()=>SizedBox(width:size,height:size,child:ColoredBox(color:const Color(0xff29243a),child:Icon(Icons.album,size:size*0.6)));
-    Widget image(int i)=>i>=safe.length?fallback():Image.network(safe[i],width:size,height:size,fit:BoxFit.cover,
-      errorBuilder:(_,__,___)=>image(i+1));
-    return ClipRRect(borderRadius:BorderRadius.circular(10),child:image(0));
-  }
+  @override Widget build(BuildContext context)=>TrackArtwork(urls:ArtworkUrls.safeList(urls,online:false),online:false,size:size);
 }
 
 class CatalogPage extends StatefulWidget {
@@ -256,7 +251,7 @@ class _AlbumPageState extends State<AlbumPage>{
   }
   List<dynamic> get rows=>(data?['tracks']??[]) as List;
   List<Track> get ready=>rows.where((r)=>r['playable']==true&&r['local_track_id']!=null)
-    .map((r)=>Track(r['local_track_id'] as int,r['title'] as String,r['artist'] as String,true,false,null,null)).toList();
+    .map((r)=>Track(r['local_track_id'] as int,r['title'] as String,r['artist'] as String,true,false,null,null,artwork:ArtworkUrls.safeList(data?['cover_urls'],online:false))).toList();
   Future<void> prepare()async{
     if(busy)return;
     if(!rows.any((r)=>r['playable']!=true&&r['preparable']==true))return;
