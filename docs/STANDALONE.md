@@ -1,12 +1,18 @@
-# LAIN Standalone — foundation
+# LAIN Standalone
 
-This is the first migration stage, **not an Android/iOS release**. The native API
+The native Android/iOS client builds in CI; physical-device verification and iOS signing are separate. The native API
 runs without BOT_TOKEN, Telegram initData or calls to Telegram. Existing bot and
 Mini App remain unchanged. The native service uses a separate database copy and
 audio directory, not the live bot volume. There is no two-way sync between these
 two databases. Do not start the old bot against the standalone database.
 
 ## Safe deployment (only after CI and backup)
+
+For a 2-vCPU / approximately 2-GiB VPS, follow the staged checklist in
+[VPS-LITE.md](VPS-LITE.md). Keep neural and media processing profiles off
+initially. The legacy services and volume remain intact until the native
+app has been verified. Do not copy or print .env, pairing codes or tokens.
+
 
 Keep the existing reverse proxy and services untouched. The new Compose profile
 binds to 127.0.0.1:8086, not a public interface. If migrating an existing library,
@@ -90,10 +96,7 @@ future operational work.
 * PUT /v1/tracks/{id}/rating, PUT /v1/tracks/{id}/reaction — explicit feedback.
 * DELETE /v1/session — logout.
 
-No mobile app, automatic source ingestion, native playback event reporting,
-native queue persistence or signing workflow yet. A Wave request does not
-fabricate listening events or Telegram sends. Until native playback telemetry
-is implemented, rotation relies on migrated send history and explicit taste.
+The Flutter client supports native playback reports, local queue persistence and device continuation. A Wave request does not fabricate listening events or Telegram sends. See later sections for the optional preparation, processing and discovery features.
 
 
 ## Optional server-side prefetch
