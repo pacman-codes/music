@@ -8,6 +8,9 @@ class AudiusTrack {
   final String id, title, artist, genre;
   final List<String> artwork, thumbnail;
   const AudiusTrack._(this.id, this.title, this.artist, this.genre,{this.artwork=const [],this.thumbnail=const []});
+  AudiusTrack withSavedArtwork(dynamic full,dynamic small)=>AudiusTrack._(id,title,artist,genre,
+    artwork:List.unmodifiable(ArtworkUrls.safeList(full,online:true)),
+    thumbnail:List.unmodifiable(ArtworkUrls.safeList(small,online:true)));
   Uri get streamUri => Uri.https('api.audius.co', '/v1/tracks/$id/stream');
 }
 
