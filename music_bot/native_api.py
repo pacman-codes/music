@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from music_bot.native_storage import NativeStorage
 from music_bot.native_playback import NativePlayback
 from music_bot.native_media import MediaProcessor
+from music_bot.native_embeddings import Embeddings
 from music_bot.native_sync import install_sync
 from music_bot.native_prefetch import Prefetch, configured_hosts
 from music_bot.selection import select_wave_batch
@@ -57,6 +58,7 @@ def create_app(root: Path | None = None, catalog=None):
     prefetch = Prefetch(store,configured_hosts())
     playback = NativePlayback(db)
     media = MediaProcessor(store)
+    embeddings = Embeddings(store)
     catalog_client=catalog or MusicCatalog(db.path)
     @asynccontextmanager
     async def lifespan(app):
@@ -140,22 +142,25 @@ def create_app(root: Path | None = None, catalog=None):
     @app.post("/v1/media/prepare",dependencies=[auth])
     def prepare_media(payload: PrefetchRequest):
         media.request(payload.track_ids)
+        embeddings.request(payload.track_ids)
         return {"results":[{"track_id":tid,**media.info(tid)} for tid in payload.track_ids]}
 
     @app.get("/v1/tracks/{track_id}/analysis",dependencies=[auth])
     def analysis(track_id: int):
         if not 0<track_id<=9223372036854775807 or not db.get_track(track_id):
             raise HTTPException(404,"Track not found")
-        return media.info(track_id)
+        return {**media.info(track_id),"neural":embeddings.status(track_id)}
 
     @app.get("/v1/tracks/{track_id}/similar",dependencies=[auth])
     def acoustic_similar(track_id: int):
         if not 0<track_id<=9223372036854775807 or not db.get_track(track_id):
             raise HTTPException(404,"Track not found")
-        ranked=media.similar(track_id)
+        neural=embeddings.similar(track_id)
+        ranked=neural or media.similar(track_id)
         rows=[t for tid,_ in ranked if (t:=db.get_track(tid)) is not None]
         distances=dict(ranked)
-        return {"method":"acoustic_descriptors_v1","analysis_state":media.info(track_id)["analysis_state"],
+        return {"method":"musicnn_cosine_v1" if neural else "acoustic_descriptors_v1","analysis_state":media.info(track_id)["analysis_state"],
+                "neural":embeddings.status(track_id),
                 "results":[{**r,"descriptor_distance":distances[r["id"]]} for r in public(rows,store.available_ids())]}
 
     @app.post("/v1/playback")
@@ -184,7 +189,10 @@ def create_app(root: Path | None = None, catalog=None):
         return {**db.get_wave_settings(),"preset":db.get_wave_preset()}
 
     def native_context():
-        return {**playback.context(db.get_wave_settings()["repeat_window"]),"acoustic_affinity":media.affinity()}
+        affinity=media.affinity()
+        for tid,weight in embeddings.affinity().items():
+            affinity[tid]=max(affinity.get(tid,0.0),weight)
+        return {**playback.context(db.get_wave_settings()["repeat_window"]),"acoustic_affinity":affinity}
 
     @app.get("/v1/wave",dependencies=[auth])
     def wave(mode: Literal["balanced","discover","favorites"]="balanced"):
