@@ -3,6 +3,8 @@ from typing import Literal
 from fastapi import HTTPException, Query
 from pydantic import BaseModel, Field
 import re
+from music_bot.audius_recommend import rank_candidates
+from music_bot.taste_profile import current_context
 
 GENRES = ("Drum & Bass", "Jungle", "Dubstep", "Experimental")
 ID = re.compile(r"[A-Za-z0-9]{1,32}\Z")
@@ -16,12 +18,34 @@ class AudiusReaction(BaseModel):
     status: Literal["add","maybe","never","later","interesting"]
 
 
+class AudiusCandidate(BaseModel):
+    id: str = Field(pattern=r"^[A-Za-z0-9]{1,32}$")
+    title: str = Field(min_length=1,max_length=250)
+    artist: str = Field(min_length=1,max_length=250)
+    genre: Literal["Drum & Bass","Jungle","Dubstep","Experimental"]
+
+
+class AudiusCandidates(BaseModel):
+    candidates: list[AudiusCandidate] = Field(min_length=1,max_length=80)
+
+
 def install_audius_taste(app, db, auth):
     with db.con() as con:
         con.execute("""CREATE TABLE IF NOT EXISTS native_audius_reactions(
             provider_id TEXT PRIMARY KEY, title TEXT NOT NULL, artist TEXT NOT NULL,
             genre TEXT NOT NULL, status TEXT NOT NULL,
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+
+    @app.post("/v1/audius/recommend",dependencies=[auth])
+    def recommend(payload: AudiusCandidates):
+        candidates=[row.model_dump() for row in payload.candidates]
+        if any(not ID.fullmatch(row["id"]) or not row["title"].strip() or not row["artist"].strip() for row in candidates):
+            raise HTTPException(422,"Invalid candidate metadata")
+        with db.con() as con:
+            reactions=[dict(row) for row in con.execute(
+                "SELECT provider_id AS id,title,artist,genre,status FROM native_audius_reactions")]
+        _,_,_,_,prefs=current_context(db)
+        return rank_candidates(candidates,reactions,prefs["artist_affinity"])
 
     @app.get("/v1/audius/reactions",dependencies=[auth])
     def reactions(genre: Literal["Drum & Bass","Jungle","Dubstep","Experimental"] | None = None,
