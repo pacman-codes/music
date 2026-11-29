@@ -4,6 +4,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import signal
+import resource
 import subprocess
 import sys
 import time
@@ -11,6 +13,7 @@ from pathlib import Path
 
 from music_bot.native_embeddings import DIM, Embeddings, normalized, verify_model
 from music_bot.native_media import probe
+from music_bot.native_embedding_resources import inspect_resources
 from music_bot.native_storage import NativeStorage
 from music_bot.storage import Library
 
@@ -43,36 +46,72 @@ def infer(path,model):
     env={**os.environ,"CUDA_VISIBLE_DEVICES":"-1","OMP_NUM_THREADS":"1",
          "OPENBLAS_NUM_THREADS":"1","TF_NUM_INTRAOP_THREADS":"1","TF_NUM_INTEROP_THREADS":"1",
          "TF_CPP_MIN_LOG_LEVEL":"3"}
-    result=subprocess.run([sys.executable,"-m","music_bot.native_embedding_worker",
+    with subprocess.Popen([sys.executable,"-m","music_bot.native_embedding_worker",
                             "--extract",str(path),"--model",str(model)],
                           env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,
-                          check=True,timeout=180)
-    return normalized(json.loads(result.stdout))
+                          start_new_session=True) as child:
+        try:
+            stdout,_=child.communicate(timeout=180)
+        except subprocess.TimeoutExpired:
+            try:os.killpg(child.pid,signal.SIGKILL)
+            except ProcessLookupError:pass
+            child.communicate()
+            raise
+        if child.returncode:
+            raise subprocess.CalledProcessError(child.returncode,child.args)
+    return normalized(json.loads(stdout))
 
 
-def run(root,model,digest,*,once=False,extractor=infer):
+def run(root,model,digest,*,once=False,batch=1,extractor=infer,guard=inspect_resources):
     import fcntl
+    if type(batch) is not int or not 1<=batch<=10:
+        raise ValueError("Batch must be 1–10")
+    if once:batch=1
+    report={"state":"ready","attempted":0,"completed":0,"failed":0}
+    resources=guard()
+    report["resources"]=resources
+    if not resources["ready"]:
+        return {**report,"state":"blocked"}
     model=Path(model).resolve()
     verify_model(model,digest)
     store=NativeStorage(Library(root/"music.db"),root/"audio")
     embeddings=Embeddings(store)
     with (root/"neural-worker.lock").open("a") as lock:
-        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        # Activate only after validating the explicitly mounted model file.
-        embeddings.activate(digest)
-        while True:
+        try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:return {**report,"state":"worker_busy"}
+        for n in range(batch):
+            resources=guard()
+            report["resources"]=resources
+            if not resources["ready"]:
+                report["state"]="blocked"
+                break
             job=embeddings.next_job(digest)
-            if job:
-                sha,tid=job
-                original=store.audio(tid)
-                if original and original[0].name==sha:
-                    try:
-                        values=extractor(original[0],model)
-                        embeddings.put(sha,digest,list(values))
-                    except (ValueError,OSError,RuntimeError,subprocess.SubprocessError):
-                        print("Neural analysis failed; bounded retry scheduled",flush=True)
-            if once:return
-            time.sleep(3 if job else 30)
+            if job is None:
+                report["state"]="queue_empty"
+                break
+            sha,tid=job
+            report["attempted"]+=1
+            original=store.audio(tid)
+            started=time.monotonic()
+            try:
+                if not original or original[0].name!=sha:raise ValueError("Asset unavailable")
+                values=extractor(original[0],model)
+                embeddings.put(sha,digest,list(values))
+                # Do not advertise a new model until a valid vector is committed.
+                if embeddings.model()!=digest:embeddings.activate(digest)
+                report["completed"]+=1
+                report["state"]="completed"
+            except (ValueError,OSError,RuntimeError,subprocess.SubprocessError):
+                report["failed"]+=1
+                report["state"]="failed"
+                # A failed inference may indicate resource exhaustion. Do not
+                # spend the rest of the batch retrying or claiming more jobs.
+                break
+            finally:
+                report["last_job_seconds"]=round(time.monotonic()-started,2)
+                report["child_peak_rss_mib"]=round(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss/1024,1)
+            if n+1<batch:time.sleep(3)
+    return report
 
 
 def main():
@@ -80,13 +119,26 @@ def main():
     parser.add_argument("--model",type=Path,default=Path("/models/msd-musicnn-1.pb"))
     parser.add_argument("--sha256",default=os.environ.get("LAIN_MODEL_SHA256",""))
     parser.add_argument("--once",action="store_true")
+    parser.add_argument("--batch",type=int,choices=range(1,11),default=1)
+    parser.add_argument("--preflight",action="store_true")
     parser.add_argument("--extract",type=Path)
     args=parser.parse_args()
     if args.extract:
         print(json.dumps(extract(args.extract,args.model),allow_nan=False))
+    elif args.preflight:
+        report=inspect_resources()
+        try:
+            verify_model(args.model,args.sha256)
+            report["model_verified"]=True
+        except (ValueError,OSError):
+            report["model_verified"]=False
+        print(json.dumps(report,sort_keys=True))
+        if not report["ready"] or not report["model_verified"]:raise SystemExit(2)
     else:
         root=Path(os.environ.get("LAIN_DATA_DIR","data/standalone"))
-        run(root,args.model,args.sha256,once=args.once)
+        report=run(root,args.model,args.sha256,once=args.once,batch=args.batch)
+        print(json.dumps(report,sort_keys=True))
+        if report["state"] in ("blocked","worker_busy","failed"):raise SystemExit(2)
 
 
 if __name__=="__main__":
