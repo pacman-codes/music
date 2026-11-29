@@ -355,7 +355,7 @@ docker compose --profile neural run --rm --no-deps standalone-neural
 docker compose --profile neural run --rm --no-deps standalone-neural python -m music_bot.native_embedding_worker --batch 3
 ```
 
-Preflight prints JSON and exits 2 when blocked or the model is not verified. Batch reports include attempted/completed/failed counts, last-job duration and cumulative maximum child RSS (not total container peak memory). An inference failure ends the batch immediately; timeout kills the inference process group. If memory falls below the threshold, the next job is not claimed. A new model is activated only after a valid vector is committed. A blocked worker does not change model state.
+Preflight prints JSON and exits 2 when blocked or the model is not verified. Batch reports include attempted/completed/failed counts, last-job duration and cumulative maximum child RSS (not total container peak memory). An inference failure ends the batch immediately; timeout kills the inference process group. If memory falls below the threshold, the next job is not claimed. A new model is activated only after a valid vector is committed (or previously committed embeddings for the verified model exist when no job remains). A blocked worker does not change model state.
 
 The worker verifies the model digest, takes an exclusive volume lock,
 prioritizes requested local assets, decodes a bounded middle excerpt of
@@ -385,7 +385,7 @@ optional worker first and execute:
 docker compose exec standalone python -m music_bot.native_cli disable-neural
 ```
 
-A later successful worker inference reactivates its verified model. The normal CI
+A later successful worker inference, or an explicit run with existing embeddings and no remaining job, reactivates its verified model. The normal CI
 tests use synthetic vectors and a fake extractor for deterministic
 storage and ranking tests. The separate lain-neural-smoke workflow
 downloads the official model and tests real inference on generated audio
