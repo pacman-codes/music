@@ -129,7 +129,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
             onChanged:duration>0&&!player.busy?(v){}:null,
             onChangeEnd:duration>0&&!player.busy?(v)=>player.seek(Duration(milliseconds:v.round())):null),
           Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
-            Text(clockLabel(pos.toInt())),Text(duration>0?clockLabel(duration):'—'),
+            Text(clockLabel(duration==0?player.displayedPosition:pos.toInt())),Text(duration>0?clockLabel(duration):'—'),
           ]),
         ]);
       }),
