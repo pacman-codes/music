@@ -25,6 +25,37 @@ class AndroidRelease {
   String get path=>'/v1/app/android/apk/'+digest;
 }
 
+class AndroidUpdateCheck {
+  final Map<String,dynamic> installed;
+  final AndroidRelease? release;
+  const AndroidUpdateCheck(this.installed,this.release);
+  bool get compatible=>release?.compatibleWith(installed['signer_sha256'])??false;
+}
+
+Future<AndroidUpdateCheck> checkAndroidUpdate(LainApi api,{MethodChannel channel=const MethodChannel('lain/update')})async{
+  final info=await channel.invokeMapMethod<String,dynamic>('info');
+  if(info==null||info['package']!='ink.soodoo.lain'||info['version_code'] is! int){
+    throw const FormatException('Installed app identity');
+  }
+  final data=await api.request('GET','/v1/app/android/update') as Map;
+  final next=data['release']==null?null:AndroidRelease.parse(data['release']);
+  return AndroidUpdateCheck(info,next!=null&&next.code>(info['version_code'] as int)?next:null);
+}
+
+/// Foreground-only throttling. Failure stays nonblocking; manual checks bypass it.
+class UpdateCheckGate {
+  final Duration interval;
+  DateTime? _last;
+  bool _busy=false;
+  UpdateCheckGate({this.interval=const Duration(hours:6)});
+  Future<AndroidUpdateCheck?> run(Future<AndroidUpdateCheck> Function() check,{DateTime? now})async{
+    final time=now??DateTime.now();
+    if(_busy||(_last!=null&&time.difference(_last!)>=Duration.zero&&time.difference(_last!)<interval))return null;
+    _last=time;_busy=true;
+    try{return await check();}catch(_){return null;}finally{_busy=false;}
+  }
+}
+
 Future<void> downloadAndroidRelease(LainApi api,AndroidRelease release,Directory directory,
     http.Client client,{void Function(int)? progress})async{
   await directory.create(recursive:true);
@@ -79,15 +110,12 @@ class _AndroidUpdatePageState extends State<AndroidUpdatePage>{
     if(busy)return;
     setState((){busy=true;status=null;release=null;downloaded=false;received=0;});
     try{
-      final info=await channel.invokeMapMethod<String,dynamic>('info');
-      if(info==null||info['package']!='ink.soodoo.lain'||info['version_code'] is! int)throw const FormatException('Installed app identity');
-      final data=await widget.api.request('GET','/v1/app/android/update') as Map;
-      final next=data['release']==null?null:AndroidRelease.parse(data['release']);
+      final result=await checkAndroidUpdate(widget.api);
       if(!mounted)return;
       setState((){
-        installed=info;
-        release=next!=null&&next.code>info['version_code']?next:null;
-        status=release!=null?(compatible?'Доступна новая версия.':'Подпись новой версии отличается. Обновление поверх этой сборки невозможно. Не удаляй приложение.'):next==null?'На сервере нет опубликованной сборки.':'Установлена актуальная версия.';
+        installed=result.installed;
+        release=result.release;
+        status=release!=null?(compatible?'Доступна новая версия.':'Подпись новой версии отличается. Обновление поверх этой сборки невозможно. Не удаляй приложение.'):'Нет более новой опубликованной сборки.';
       });
     }catch(_){if(mounted)setState(()=>status='Не удалось проверить обновления. Возможно, сервер ещё не обновлён.');}
     finally{if(mounted)setState(()=>busy=false);}
