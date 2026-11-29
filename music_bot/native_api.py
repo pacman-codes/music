@@ -215,8 +215,9 @@ def create_app(root: Path | None = None, catalog=None):
 
     def native_context():
         affinity=media.affinity()
-        for tid,weight in embeddings.affinity().items():
-            affinity[tid]=max(affinity.get(tid,0.0),weight)
+        # Prefer actual neural evidence where present, including a zero score;
+        # classical descriptors remain a fallback for unanalyzed tracks.
+        affinity.update(embeddings.affinity())
         return {**playback.context(db.get_wave_settings()["repeat_window"]),"acoustic_affinity":affinity}
 
     @app.get("/v1/wave",dependencies=[auth])
