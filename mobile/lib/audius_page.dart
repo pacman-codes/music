@@ -1,3 +1,4 @@
+import 'audius_collections_page.dart';
 import 'track_artwork.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -199,6 +200,7 @@ class _AudiusPageState extends State<AudiusPage> {
       IconButton(onPressed: loading || saving ? null : load, icon: const Icon(Icons.refresh)),
     ]),
     body: ListView(padding:const EdgeInsets.only(bottom:16),children: [
+      ListTile(leading:const Icon(Icons.library_music),title:const Text('Мои оценки · 5 списков'),onTap:player.api==null?null:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusCollectionsPage(player:player)))),
       const Padding(padding: EdgeInsets.all(12), child: Text('Онлайн-потоки Audius. Оценки сохраняются в LAIN. Воспроизведение продолжится в основном плеере.')),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: DropdownButton<String>(
         isExpanded: true, value: genre,
