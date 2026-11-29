@@ -310,3 +310,77 @@ skips, top recordings/artists by time, and daily totals (up to 365 recorded
 days). No Telegram send history is counted. Time is client-estimated and
 can be incomplete; period and daily grouping use the first report's
 server receipt date in UTC, so delayed offline uploads may shift dates.
+
+
+## Optional neural music similarity (MusiCNN)
+
+The neural processor uses the pretrained MSD-MusiCNN music tagging model
+from the Music Technology Group at Universitat Pompeu Fabra, specifically
+the 200-dimensional embedding output model/dense/BiasAdd. See
+https://essentia.upf.edu/models.html and the model directory:
+https://essentia.upf.edu/models/feature-extractors/musicnn/.
+The MTG model terms are CC BY-NC-SA 4.0; check the upstream terms before
+use, especially any commercial distribution. Model weights are not
+distributed in this repository. Attribution: Jordi Pons and Xavier Serra,
+"musicnn: Pre-trained convolutional neural networks for music audio tagging"
+(ISMIR 2019). The separate Essentia runtime has its own license terms.
+
+The optional Linux/amd64 image installs a pinned essentia-tensorflow wheel
+and NumPy; normal server, prefetch and mobile builds do not load these
+dependencies. The worker has no network access at runtime, 0.75 CPU, a
+1 GiB memory ceiling and a 64-process ceiling. **This is a limit, not a
+measured VPS memory requirement.** Do not enable it on a small VPS before
+checking actual free RAM and build disk headroom. It is not started by
+the normal deployment. The default command processes at most one asset
+and exits; an operator can deliberately run successive batches or run
+the worker without --once on a machine with sufficient resources.
+
+Download the official model separately, check its provenance and license,
+put msd-musicnn-1.pb into a directory readable by UID 10001, and set
+LAIN_MODEL_DIR to that directory. Set LAIN_MODEL_SHA256 to the expected
+SHA-256 of the trusted model. The checksum verifies file identity, not
+publisher authenticity. Never mount an untrusted TensorFlow graph.
+Then run:
+
+```sh
+docker compose --profile neural run --rm --build standalone-neural
+# One more asset, without rebuilding:
+docker compose --profile neural run --rm standalone-neural
+```
+
+The worker verifies the model digest, takes an exclusive volume lock,
+prioritizes requested local assets, decodes a bounded middle excerpt of
+up to 30 seconds at 16 kHz, and extracts and mean-pools the 200-dimensional
+neural activations in a separate process (180-second deadline). Silent,
+too short, corrupt or incompatible inputs are rejected. Retries are
+bounded to three attempts with backoff. Vectors are normalized, stored
+as 800-byte float32 blobs keyed by audio SHA-256, model digest and
+pipeline version; duplicate audio shares the embedding. Changing model
+digest prevents mixing vectors from different weights. No user audio
+is sent to an external inference service.
+
+The API searches at most 3000 most recently indexed available track IDs
+and uses up to eight unique positive seeds, to bound memory and CPU.
+Recommendations rank by cosine distance; identical assets, explicit
+negative/parked tracks and low ratings are excluded. This is a similarity
+measure, not a calibrated probability or guaranteed genre match.
+Wave uses the larger of the classical acoustic bonus and neural
+affinity, retaining the existing 20% sound-based weight cap. Classical
+analysis remains the fallback when there are no eligible neural matches.
+The mobile sound page labels the actual method and model state. This is
+in-library similarity only, not embeddings of the entire external catalog.
+
+To disable neural ranking while retaining stored embeddings, stop the
+optional worker first and execute:
+
+```sh
+docker compose exec standalone python -m music_bot.native_cli disable-neural
+```
+
+A later worker invocation reactivates its verified model. The normal CI
+tests use synthetic vectors and a fake extractor for deterministic
+storage and ranking tests. The separate lain-neural-smoke workflow
+downloads the official model and tests real inference on generated audio
+in the limited container. It does not publish model weights or audio.
+Real VPS resource usage and music recommendation quality must still be
+measured before enabling continuous processing.
