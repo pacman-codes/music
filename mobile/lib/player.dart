@@ -7,6 +7,7 @@ import 'api.dart';
 import 'cache.dart';
 import 'journal.dart';
 import 'audius.dart';
+import 'audius_stream.dart';
 import 'audius_radio.dart';
 import 'mixed_queue.dart';
 import 'mixed_radio.dart';
@@ -122,7 +123,7 @@ class LainPlayer extends BaseAudioHandler {
   Future<void> _serial(Future<void> Function() task){
     final next=_tail.then((_)async{
       busy=true;changed();
-      try{await task();error=null;}catch(e){error=e is ApiError?e.toString():e is FormatException&&e.message=='Audius stream unavailable'?'Поток Audius недоступен. Попробуй следующий трек.':e is FormatException&&e.message=='Switch to local playback first'?'Сначала включи локальную музыку.':'Не удалось выполнить действие';}
+      try{await task();error=null;}catch(e){error=e is ApiError?e.toString():e is AudiusHttpError?'Audius: HTTP ${e.status}. Поток недоступен.':e is FormatException&&e.message=='Audius stream unavailable'?'Поток Audius недоступен. Попробуй следующий трек.':e is FormatException&&e.message=='Switch to local playback first'?'Сначала включи локальную музыку.':'Не удалось выполнить действие';}
       finally{busy=false;_publish();_persist();_scheduleCompletion();}
     });
     _tail=next;
@@ -445,11 +446,17 @@ class LainPlayer extends BaseAudioHandler {
     final tag=audiusItem(t);
     mediaItem.add(tag);
     final generation=_generation;
+    final uri=await AudiusStream.resolve(t);
     try{
-      await engine.setAudioSource(AudioSource.uri(t.streamUri,tag:tag),initialPosition:Duration(milliseconds:position))
-        .timeout(const Duration(seconds:25));
+      await engine.setAudioSource(AudioSource.uri(uri,tag:tag),initialPosition:Duration(milliseconds:position))
+        .timeout(const Duration(seconds:20));
     }catch(_){
-      throw const FormatException('Audius stream unavailable');
+      // A stale or unreachable content node may fail independently of the API.
+      if(uri==t.streamUri)throw const FormatException('Audius stream unavailable');
+      try{
+        await engine.setAudioSource(AudioSource.uri(t.streamUri,tag:tag),initialPosition:Duration(milliseconds:position))
+          .timeout(const Duration(seconds:20));
+      }catch(_){throw const FormatException('Audius stream unavailable');}
     }
     _lastPosition=position;_lastTick=_clock.elapsedMilliseconds;
     unawaited(engine.play().catchError((Object _){
