@@ -78,7 +78,7 @@ class LainPlayer extends BaseAudioHandler {
   LainPlayer({bool enableAndroidEq=false}):equalizer=enableAndroidEq?AndroidEqualizer():null{
     final effect=equalizer;
     engine=AudioPlayer(audioPipeline:effect==null?null:AudioPipeline(androidAudioEffects:[effect]));
-    engine.playbackEventStream.listen((_)=>_publish(),onError:(Object e){error='Ошибка воспроизведения';changed();});
+    engine.playbackEventStream.listen((_){_publish();_scheduleCompletion();},onError:(Object e){error='Ошибка воспроизведения';changed();});
     engine.playerStateStream.listen((state){
       _publish();
       _scheduleCompletion();
@@ -89,6 +89,7 @@ class LainPlayer extends BaseAudioHandler {
     });
     engine.positionStream.listen(_tick);
     Timer.periodic(const Duration(seconds:5),(_){
+      _scheduleCompletion();
       if(api!=null&&!busy){
         if(!offlineOnly)unawaited(journal?.flush()??Future<void>.value());
         if(shareProgress&&!offlineOnly&&!_restored&&engine.playing&&_clock.elapsedMilliseconds-_lastSyncTick>=15000){
@@ -372,11 +373,16 @@ class LainPlayer extends BaseAudioHandler {
   // Android media service while the screen is locked.
   Future<void> _switchSource(Future<void> Function() task)async{
     _switchingSource=true;_publish();
-    try{await task();}finally{_switchingSource=false;_publish();}
+    try{await task();}catch(_){
+      _finished=true;
+      try{await engine.stop();}catch(_){}
+      rethrow;
+    }finally{_switchingSource=false;_publish();}
   }
   Future<void> _loadMixed(int next,{int position=0})=>_switchSource(()async{
     if(next<0||next>=mixedTracks.length)return;
-    await engine.stop();
+    // At natural completion, replace the source without releasing the native player.
+    if(engine.processingState!=ProcessingState.completed)await engine.stop();
     index=next;_mixedWaiting=false;_finished=false;_restored=false;_resumePosition=0;
     if(_mixedRadio!=null&&index>30){mixedTracks.removeRange(0,index-10);index=10;_syncQueue();}
     final entry=mixedTracks[index];
@@ -425,7 +431,7 @@ class LainPlayer extends BaseAudioHandler {
   });
   Future<void> _loadAudius(int next,{int position=0})=>_switchSource(()async{
     if(next<0||next>=audiusTracks.length)return;
-    await engine.stop();
+    if(engine.processingState!=ProcessingState.completed)await engine.stop();
     index=next;_radioWaiting=false;_finished=false;_restored=false;_resumePosition=0;
     if(_radio!=null&&index>30){audiusTracks.removeRange(0,index-10);index=10;_syncQueue();}
     await _loadOnlineSource(audiusTracks[index],position:position);
@@ -440,8 +446,6 @@ class LainPlayer extends BaseAudioHandler {
       await engine.setAudioSource(AudioSource.uri(t.streamUri,tag:tag),initialPosition:Duration(milliseconds:position))
         .timeout(const Duration(seconds:25));
     }catch(_){
-      _finished=true;
-      try{await engine.stop();}catch(_){}
       throw const FormatException('Audius stream unavailable');
     }
     _lastPosition=position;_lastTick=_clock.elapsedMilliseconds;
@@ -488,7 +492,7 @@ class LainPlayer extends BaseAudioHandler {
   Future<void> _load(int next,{int position=0})=>_switchSource(()async{
     if(api==null||next<0||next>=tracks.length)return;
     _localWaiting=false;
-    await engine.stop();
+    if(engine.processingState!=ProcessingState.completed)await engine.stop();
     index=next;
     if(waveMode!=null&&index>30){tracks.removeRange(0,index-10);index=10;_syncQueue();}
     await _loadLocalSource(tracks[index],position);
@@ -507,7 +511,7 @@ class LainPlayer extends BaseAudioHandler {
     }
     await engine.setAudioSource(file!=null?AudioSource.file(file.path,tag:item(t)):
       AudioSource.uri(client.uri('/v1/tracks/${t.id}/audio',{'quality':quality}),headers:client.headers,tag:item(t)),
-      initialPosition:Duration(milliseconds:position));
+      initialPosition:Duration(milliseconds:position)).timeout(const Duration(seconds:25));
     _restored=false;_resumePosition=0;_lastPosition=position;_lastTick=_clock.elapsedMilliseconds;
     unawaited(engine.play().catchError((Object _){error='Аудио недоступно';changed();}));
     _publish();_persist();if(!offlineOnly){unawaited(_warm());unawaited(_refill());}
