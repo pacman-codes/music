@@ -390,7 +390,7 @@ class LainPlayer extends BaseAudioHandler {
     final entry=mixedTracks[index];
     if(entry.local!=null){await _loadLocalSource(entry.local!,position);}
     else{_playId='';_listened=0;_started=false;await _loadOnlineSource(entry.online!,position:position);}
-    unawaited(_refillMixed());
+    unawaited(_refillMixed());unawaited(_warm());
   });
   Future<void> _refillMixed()async{
     final radio=_mixedRadio;
@@ -404,6 +404,7 @@ class LainPlayer extends BaseAudioHandler {
         if(generation!=_generation||!identical(_mixedRadio,radio))return;
         final fresh=radio.take(min(20,max(0,80-mixedTracks.length)));
         radio.remember(fresh);mixedTracks.addAll(fresh);_syncQueue();
+        unawaited(_warm());
         if(radio.exhausted){radio.close();_mixedRadio=null;mixedStatus='Новые треки без повторов закончились.';}
         else if(radio.onlineUnavailable){mixedStatus='Audius недоступен или исчерпан; используются оставшиеся треки.';}
         if(_mixedWaiting&&_finished&&index+1<mixedTracks.length){await _loadMixed(index+1);}
@@ -612,13 +613,16 @@ class LainPlayer extends BaseAudioHandler {
     await super.stop();
   });
   Future<void> _warm() async {
-    if(mixedMode||audiusMode||offlineOnly||_restored||_warming||busy&&current==null)return;
+    if(audiusMode||offlineOnly||_restored||_warming||busy&&!hasCurrent)return;
     _warming=true;
     final generation=_generation;
     try{
       final local=cache;
       if(local==null)return;
-      final next=tracks.skip(max(0,index+1)).take(local.warmCount).toList();
+      // Warm only upcoming library audio, never download external Audius streams.
+      final next=mixedMode
+        ? mixedTracks.skip(max(0,index+1)).take(local.warmCount).map((e)=>e.local).whereType<Track>().toList()
+        : tracks.skip(max(0,index+1)).take(local.warmCount).toList();
       if(local.quality=='economy'&&next.isNotEmpty){
         try{await api?.request('POST','/v1/media/prepare',body:{'track_ids':next.map((t)=>t.id).toList()});}catch(_){}
       }
