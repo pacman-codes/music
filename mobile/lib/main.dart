@@ -31,7 +31,8 @@ Future<void> main() async {
   await AudioService.init(builder:()=>player,config:const AudioServiceConfig(
     androidNotificationChannelId:'ink.soodoo.lain.playback',
     androidNotificationChannelName:'LAIN · Музыка',
-    androidNotificationOngoing:true,
+    // audio_service requires ongoing=false when stopForegroundOnPause=false.
+    androidNotificationOngoing:false,
     // Keep the media service available across pauses on Android 12+.
     androidStopForegroundOnPause:false,
   ));
