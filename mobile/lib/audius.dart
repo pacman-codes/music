@@ -122,6 +122,7 @@ class AudiusQueue {
 class AudiusHttpError implements Exception {
   final int status;
   const AudiusHttpError(this.status);
-  bool get stopRequests=>[401,403,429].contains(status);
+  bool get stopRequests=>[401,403,429,451].contains(status);
+  bool get missingTrack=>status==404||status==410;
   @override String toString()=>'Audius HTTP $status';
 }
