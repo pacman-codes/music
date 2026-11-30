@@ -474,7 +474,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       Row(children:[
         Expanded(child:ListTile(dense:true,leading:TrackArtwork(urls:t?.artwork??online!.thumbnail,online:online!=null,size:42),title:Text(t?.title??online!.title,maxLines:1,overflow:TextOverflow.ellipsis),subtitle:Text(t?.artist??(online!.artist+' · Audius')),onTap:showNowPlaying)),
         IconButton(onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous)),
-        IconButton(onPressed:player.busy?null:player.engine.playing?player.pause:player.play,icon:Icon(player.engine.playing?Icons.pause_circle_filled:Icons.play_circle_fill,size:34)),
+        IconButton(onPressed:player.busy?null:player.playbackRequested?player.pause:player.play,icon:Icon(player.playbackRequested?Icons.pause_circle_filled:Icons.play_circle_fill,size:34)),
         IconButton(onPressed:player.busy?null:player.skipToNext,icon:const Icon(Icons.skip_next)),
       ]),
       StreamBuilder<Duration>(stream:player.engine.positionStream,builder:(context,snapshot){
