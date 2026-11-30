@@ -10,12 +10,15 @@ class MixedRadio {
   final int onlinePercent;
   final AudiusRadio _online;
   final _seen=<String,MixedEntry>{};
+  final _excludedOnline=<String>{}, _excludedLocal=<int>{};
   final _localPool=<Track>[];
   final _onlinePool=<AudiusTrack>[];
   bool _closed=false,_onlineDone=false,_onlineRankReady=true;
   int _rounds=0,_localEmpty=0;
   static const maxRounds=24;
-  bool get exhausted=>_rounds>=maxRounds||(_onlineDone&&_onlinePool.isEmpty&&_localEmpty>=3&&_localPool.isEmpty);
+  bool get exhausted=>_closed||(_rounds>=maxRounds
+    ? _localPool.isEmpty&&(!_onlineRankReady||_onlinePool.isEmpty)
+    : _onlineDone&&_onlinePool.isEmpty&&_localEmpty>=3&&_localPool.isEmpty);
   bool get onlineUnavailable=>_onlineDone;
   MixedRadio(this.api,{required this.onlinePercent,required List<Track> local,required List<AudiusTrack> online,AudiusRadio? provider}):
     _online=provider??AudiusRadio(api){
@@ -30,17 +33,20 @@ class MixedRadio {
     _prune();
   }
 
+  void excludeOnline(String id){_excludedOnline.add(id);_online.exclude(id);_prune();}
+  void excludeLocal(int id){_excludedLocal.add(id);_prune();}
+
   void _prune(){
     final names=_seen.values.map((e)=>e.identity).toSet();
     bool blocked(MixedEntry e)=>_seen.containsKey(e.key)||names.contains(e.identity);
-    _localPool.removeWhere((t)=>blocked(MixedEntry.local(t)));
-    _onlinePool.removeWhere((t)=>blocked(MixedEntry.online(t)));
+    _localPool.removeWhere((t)=>_excludedLocal.contains(t.id)||blocked(MixedEntry.local(t)));
+    _onlinePool.removeWhere((t)=>_excludedOnline.contains(t.id)||blocked(MixedEntry.online(t)));
   }
 
   /// Pull at most one page per source. Reuse unused ranked candidates rather
   /// than throwing them away after every short batch.
   Future<void> fill()async{
-    if(_closed||exhausted)return;
+    if(_closed||exhausted||_rounds>=maxRounds)return;
     _rounds++;
     _prune();
     if(_localPool.length<8&&_localEmpty<3){
@@ -76,6 +82,7 @@ class MixedRadio {
         final ranked=await _online.taste.recommend(_onlinePool.take(80).toList());
         if(_closed)return;
         _onlinePool..clear()..addAll(ranked.tracks);
+        _prune();
         _onlineRankReady=true;
       }catch(_){_onlineRankReady=false;}
     }
