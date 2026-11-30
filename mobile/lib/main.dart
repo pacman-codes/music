@@ -32,7 +32,8 @@ Future<void> main() async {
     androidNotificationChannelId:'ink.soodoo.lain.playback',
     androidNotificationChannelName:'LAIN · Музыка',
     androidNotificationOngoing:true,
-    androidStopForegroundOnPause:true,
+    // Keep the media service available across pauses on Android 12+.
+    androidStopForegroundOnPause:false,
   ));
   final audio=await AudioSession.instance;
   await audio.configure(const AudioSessionConfiguration.music());
