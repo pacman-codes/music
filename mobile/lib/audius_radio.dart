@@ -41,6 +41,9 @@ class AudiusRadio {
     for(final t in tracks){_ids.add(t.id);_names.add(identity(t));}
   }
 
+  /// Also exclude an ID not yet queued (e.g. rejected while a fetch is in flight).
+  void exclude(String id)=>_ids.add(id);
+
   List<AudiusTrack> fresh(Iterable<AudiusTrack> tracks){
     final ids={..._ids},names={..._names};
     return tracks.where((t){
