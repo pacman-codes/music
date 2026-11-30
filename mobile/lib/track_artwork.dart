@@ -54,7 +54,7 @@ class ArtworkLoader {
   int _bytes=0,_active=0;
   static const _budget=8*1024*1024;
   ArtworkLoader({http.Client Function()? createClient,this.maxActive=3,this.maxPending=32})
-    :_createClient=createClient??http.Client {
+    :_createClient=createClient??(() => http.Client()) {
     if(maxActive<1||maxPending<0)throw ArgumentError('Invalid artwork limits');
   }
 
