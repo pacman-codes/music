@@ -37,7 +37,8 @@ class LainPlayer extends BaseAudioHandler {
   AudiusTrack? get audiusCurrent=>mixedMode?mixedCurrent?.online:index>=0&&index<audiusTracks.length?audiusTracks[index]:null;
   bool get hasCurrent=>current!=null||audiusCurrent!=null;
   bool get waitingForRadio=>_radioWaiting||_mixedWaiting;
-  bool get playbackRequested=>engine.playing||waitingForRadio;
+  bool _switchingSource=false;
+  bool get playbackRequested=>engine.playing||waitingForRadio||_switchingSource;
   final preparing=<int,Track>{};
   LainApi? api;
   AudioCache? cache;
@@ -235,7 +236,7 @@ class LainPlayer extends BaseAudioHandler {
       controls:[MediaControl.skipToPrevious,playbackRequested?MediaControl.pause:MediaControl.play,MediaControl.skipToNext,MediaControl.stop],
       systemActions:const {MediaAction.seek},
       androidCompactActionIndices:const [0,1,2],
-      processingState:waitingForRadio?AudioProcessingState.buffering:switch(state){
+      processingState:waitingForRadio||_switchingSource?AudioProcessingState.buffering:switch(state){
         ProcessingState.idle=>AudioProcessingState.idle,
         ProcessingState.loading=>AudioProcessingState.loading,
         ProcessingState.buffering=>AudioProcessingState.buffering,
@@ -360,7 +361,13 @@ class LainPlayer extends BaseAudioHandler {
     index=-1;mediaItem.add(null);_syncQueue();
     await _loadMixed(0);
   });
-  Future<void> _loadMixed(int next,{int position=0})async{
+  // A transient engine idle during source replacement must never stop the
+  // Android media service while the screen is locked.
+  Future<void> _switchSource(Future<void> Function() task)async{
+    _switchingSource=true;_publish();
+    try{await task();}finally{_switchingSource=false;_publish();}
+  }
+  Future<void> _loadMixed(int next,{int position=0})=>_switchSource(()async{
     if(next<0||next>=mixedTracks.length)return;
     await engine.stop();
     index=next;_mixedWaiting=false;_finished=false;_restored=false;_resumePosition=0;
@@ -369,7 +376,7 @@ class LainPlayer extends BaseAudioHandler {
     if(entry.local!=null){await _loadLocalSource(entry.local!,position);}
     else{_playId='';_listened=0;_started=false;await _loadOnlineSource(entry.online!,position:position);}
     unawaited(_refillMixed());
-  }
+  });
   Future<void> _refillMixed()async{
     final radio=_mixedRadio;
     if(radio==null||identical(_mixedFetching,radio)||mixedTracks.length-index>6||_clock.elapsedMilliseconds<_mixedNextAt)return;
@@ -409,14 +416,14 @@ class LainPlayer extends BaseAudioHandler {
     index=-1;mediaItem.add(null);_syncQueue();
     await _loadAudius(planned.initial);
   });
-  Future<void> _loadAudius(int next,{int position=0})async{
+  Future<void> _loadAudius(int next,{int position=0})=>_switchSource(()async{
     if(next<0||next>=audiusTracks.length)return;
     await engine.stop();
     index=next;_radioWaiting=false;_finished=false;_restored=false;_resumePosition=0;
     if(_radio!=null&&index>30){audiusTracks.removeRange(0,index-10);index=10;_syncQueue();}
     await _loadOnlineSource(audiusTracks[index],position:position);
     unawaited(_refillAudius());
-  }
+  });
   Future<void> _loadOnlineSource(AudiusTrack t,{int position=0})async{
     _playId=_newId();_listened=0;_lastProgress=0;_started=false;_lastPosition=0;_lastTick=_clock.elapsedMilliseconds;
     final tag=audiusItem(t);
@@ -470,13 +477,13 @@ class LainPlayer extends BaseAudioHandler {
     for(var i=audiusTracks.length-1;i>index;i--){if(audiusTracks[i].id==id)audiusTracks.removeAt(i);}
     _syncQueue();
   });
-  Future<void> _load(int next,{int position=0})async{
+  Future<void> _load(int next,{int position=0})=>_switchSource(()async{
     if(api==null||next<0||next>=tracks.length)return;
     await engine.stop();
     index=next;
     if(waveMode!=null&&index>30){tracks.removeRange(0,index-10);index=10;_syncQueue();}
     await _loadLocalSource(tracks[index],position);
-  }
+  });
   Future<void> _loadLocalSource(Track t,int position)async{
     final client=api;if(client==null)return;
     _playId=_newId();_listened=0;_lastProgress=0;_started=false;_finished=false;_lastPosition=0;_lastTick=_clock.elapsedMilliseconds;
@@ -502,8 +509,10 @@ class LainPlayer extends BaseAudioHandler {
       _finish(outcome);
       if(outcome=='complete'&&_repeatOne){await _loadMixed(index);return;}
       if(index+1<mixedTracks.length){await _loadMixed(index+1);return;}
+      _mixedWaiting=_mixedRadio!=null;
+      if(_mixedWaiting)_publish();
       await engine.stop();
-      if(_mixedRadio!=null){_mixedWaiting=true;unawaited(_refillMixed());}
+      if(_mixedWaiting)unawaited(_refillMixed());
       return;
     }
     if(audiusMode){
@@ -512,8 +521,10 @@ class LainPlayer extends BaseAudioHandler {
       _finish(outcome);
       if(outcome=='complete'&&_repeatOne){await _loadAudius(index);return;}
       if(index+1<audiusTracks.length){await _loadAudius(index+1);return;}
+      _radioWaiting=_radio!=null;
+      if(_radioWaiting)_publish();
       await engine.stop();
-      if(_radio!=null){_radioWaiting=true;unawaited(_refillAudius());}
+      if(_radioWaiting)unawaited(_refillAudius());
       return;
     }
     if(current==null||_finished)return;
