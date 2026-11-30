@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -42,6 +43,61 @@ Future<Uint8List?> fetchArtwork(http.Client client,List<String> urls,{required b
   return null;
 }
 
+/// Shared bounded loader: identical covers share a request, even across widgets.
+/// No app credentials or persistent files are used.
+class ArtworkLoader {
+  final http.Client Function() _createClient;
+  final int maxActive,maxPending;
+  final _cache=<String,Uint8List>{};
+  final _inFlight=<String,Future<Uint8List?>>{};
+  final _pending=<Future<void> Function()>[];
+  int _bytes=0,_active=0;
+  static const _budget=8*1024*1024;
+  ArtworkLoader({http.Client Function()? createClient,this.maxActive=3,this.maxPending=32})
+    :_createClient=createClient??http.Client {
+    if(maxActive<1||maxPending<0)throw ArgumentError('Invalid artwork limits');
+  }
+
+  Future<Uint8List?> load(List<String> urls,{required bool online}){
+    final safe=ArtworkUrls.safeList(urls,online:online);
+    if(safe.isEmpty)return Future.value(null);
+    final key=(online?'online:':'local:')+safe.join('|');
+    final cached=_cache.remove(key);
+    if(cached!=null){_cache[key]=cached;return Future.value(cached);}
+    final existing=_inFlight[key];
+    if(existing!=null)return existing;
+    if(_active>=maxActive&&_pending.length>=maxPending)return Future.value(null);
+    final result=Completer<Uint8List?>();
+    _inFlight[key]=result.future;
+    Future<void> run()async{
+      http.Client? client;
+      try{
+        client=_createClient();
+        final bytes=await fetchArtwork(client,safe,online:online);
+        if(bytes!=null){
+          while(_cache.isNotEmpty&&(_bytes+bytes.length>_budget||_cache.length>=40)){
+            _bytes-=_cache.remove(_cache.keys.first)!.length;
+          }
+          _cache[key]=bytes;_bytes+=bytes.length;
+        }
+        result.complete(bytes);
+      }catch(_){result.complete(null);}
+      finally{
+        client?.close();_inFlight.remove(key);
+        _active--;_pump();
+      }
+    }
+    _pending.add(run);_pump();
+    return result.future;
+  }
+  void _pump(){
+    while(_active<maxActive&&_pending.isNotEmpty){
+      _active++;
+      unawaited(_pending.removeAt(0)());
+    }
+  }
+}
+
 class TrackArtwork extends StatefulWidget {
   final List<String> urls;
   final bool online;
@@ -51,12 +107,8 @@ class TrackArtwork extends StatefulWidget {
 }
 
 class _TrackArtworkState extends State<TrackArtwork>{
-  http.Client? _client;
   Future<Uint8List?>? _future;
-  // Small bounded in-memory cache; no persistent artwork downloads.
-  static final _cache=<String,Uint8List>{};
-  static int _bytes=0;
-  static const _budget=8*1024*1024;
+  static final _loader=ArtworkLoader();
   String get _cacheKey=>(widget.online?'online:':'local:')+widget.urls.join('|');
 
   @override void initState(){super.initState();_load();}
@@ -65,24 +117,8 @@ class _TrackArtworkState extends State<TrackArtwork>{
     if(old.online!=widget.online||old.urls.join('|')!=widget.urls.join('|'))_load();
   }
   void _load(){
-    _client?.close();_client=null;
-    final key=_cacheKey;
-    final existing=_cache.remove(key);
-    if(existing!=null){_cache[key]=existing;_future=Future.value(existing);return;}
-    if(widget.urls.isEmpty){_future=null;return;}
-    final client=http.Client();_client=client;
-    _future=fetchArtwork(client,widget.urls,online:widget.online).then((bytes){
-      if(bytes!=null&&mounted&&identical(client,_client)){
-        final old=_cache.remove(key);_bytes-=old?.length??0;
-        while(_cache.isNotEmpty&&(_bytes+bytes.length>_budget||_cache.length>=40)){
-          _bytes-=_cache.remove(_cache.keys.first)!.length;
-        }
-        _cache[key]=bytes;_bytes+=bytes.length;
-      }
-      return bytes;
-    }).whenComplete(client.close);
+    _future=widget.urls.isEmpty?null:_loader.load(widget.urls,online:widget.online);
   }
-  @override void dispose(){_client?.close();super.dispose();}
   Widget fallback()=>DecoratedBox(decoration:const BoxDecoration(
     gradient:LinearGradient(colors:[Color(0xff3d285f),Color(0xff171421)])),
     child:Center(child:Icon(widget.online?Icons.cloud_circle:Icons.album_rounded,size:widget.size*.48,color:const Color(0xffc7b4ff))));
