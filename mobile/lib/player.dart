@@ -123,7 +123,7 @@ class LainPlayer extends BaseAudioHandler {
   Future<void> _serial(Future<void> Function() task){
     final next=_tail.then((_)async{
       busy=true;changed();
-      try{await task();error=null;}catch(e){error=e is ApiError?e.toString():e is AudiusHttpError?'Audius: HTTP ${e.status}. Поток недоступен.':e is FormatException&&e.message=='Audius stream unavailable'?'Поток Audius недоступен. Попробуй следующий трек.':e is FormatException&&e.message=='Switch to local playback first'?'Сначала включи локальную музыку.':'Не удалось выполнить действие';}
+      try{await task();error=null;}catch(e){error=e is ApiError?e.toString():e is AudiusHttpError?'Audius: HTTP ${e.status}. Поток недоступен.':e is AudiusStreamFailure?'Поток Audius недоступен: ${e.detail}':e is FormatException&&e.message=='Audius stream unavailable'?'Поток Audius недоступен. Попробуй следующий трек.':e is FormatException&&e.message=='Switch to local playback first'?'Сначала включи локальную музыку.':'Не удалось выполнить действие';}
       finally{busy=false;_publish();_persist();_scheduleCompletion();}
     });
     _tail=next;
@@ -452,11 +452,11 @@ class LainPlayer extends BaseAudioHandler {
         .timeout(const Duration(seconds:20));
     }catch(_){
       // A stale or unreachable content node may fail independently of the API.
-      if(uri==t.streamUri)throw const FormatException('Audius stream unavailable');
+      if(uri==t.streamUri)throw AudiusStreamFailure(await AudiusStream.probe(uri));
       try{
         await engine.setAudioSource(AudioSource.uri(t.streamUri,tag:tag),initialPosition:Duration(milliseconds:position))
           .timeout(const Duration(seconds:20));
-      }catch(_){throw const FormatException('Audius stream unavailable');}
+      }catch(_){throw AudiusStreamFailure(await AudiusStream.probe(uri));}
     }
     _lastPosition=position;_lastTick=_clock.elapsedMilliseconds;
     unawaited(engine.play().catchError((Object _){
@@ -526,12 +526,31 @@ class LainPlayer extends BaseAudioHandler {
     unawaited(engine.play().catchError((Object _){error='Аудио недоступно';changed();}));
     _publish();_persist();if(!offlineOnly){unawaited(_warm());unawaited(_refill());}
   }
+  /// Only skip a confirmed missing provider track. Network and access errors
+  /// stop the advance; do not loop through the catalog during a provider outage.
+  Future<void> _advanceAvailable({required bool mixed})async{
+    var missed=0;
+    while(index+1<(mixed?mixedTracks.length:audiusTracks.length)){
+      final next=index+1;
+      try{
+        if(mixed){await _loadMixed(next);}
+        else{await _loadAudius(next);}
+        if(missed>0){
+          if(mixed){mixedStatus='Пропущено недоступных треков Audius: $missed.';}
+          else{radioStatus='Пропущено недоступных треков Audius: $missed.';}
+        }
+        return;
+      }on AudiusHttpError catch(e){
+        if(!e.missingTrack||index+1>=(mixed?mixedTracks.length:audiusTracks.length)||++missed>=3)rethrow;
+      }
+    }
+  }
   Future<void> _advance(String outcome)async{
     if(mixedMode){
       if(outcome=='complete'&&_finished)return;
       _finish(outcome);
       if(outcome=='complete'&&_repeatOne){await _loadMixed(index);return;}
-      if(index+1<mixedTracks.length){await _loadMixed(index+1);return;}
+      if(index+1<mixedTracks.length){await _advanceAvailable(mixed:true);return;}
       _mixedWaiting=_mixedRadio!=null;
       if(_mixedWaiting)_publish();
       await engine.stop();
@@ -543,7 +562,7 @@ class LainPlayer extends BaseAudioHandler {
       if(outcome=='complete'&&_finished)return;
       _finish(outcome);
       if(outcome=='complete'&&_repeatOne){await _loadAudius(index);return;}
-      if(index+1<audiusTracks.length){await _loadAudius(index+1);return;}
+      if(index+1<audiusTracks.length){await _advanceAvailable(mixed:false);return;}
       _radioWaiting=_radio!=null;
       if(_radioWaiting)_publish();
       await engine.stop();
