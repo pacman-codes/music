@@ -5,6 +5,11 @@ import 'audius.dart';
 
 /// Public stream lookup, separate from the authenticated LAIN API.
 /// Do not store returned URLs: a content node URL may be temporary.
+class AudiusStreamFailure implements Exception {
+  final String detail;
+  const AudiusStreamFailure(this.detail);
+}
+
 class AudiusStream {
   static const _timeout=Duration(seconds:8);
   static const _maxBytes=16384;
