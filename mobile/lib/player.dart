@@ -36,6 +36,8 @@ class LainPlayer extends BaseAudioHandler {
   bool get audiusMode=>audiusTracks.isNotEmpty;
   AudiusTrack? get audiusCurrent=>mixedMode?mixedCurrent?.online:index>=0&&index<audiusTracks.length?audiusTracks[index]:null;
   bool get hasCurrent=>current!=null||audiusCurrent!=null;
+  bool get waitingForRadio=>_radioWaiting||_mixedWaiting;
+  bool get playbackRequested=>engine.playing||waitingForRadio;
   final preparing=<int,Track>{};
   LainApi? api;
   AudioCache? cache;
@@ -230,17 +232,17 @@ class LainPlayer extends BaseAudioHandler {
   void _publish(){
     final state=engine.processingState;
     playbackState.add(PlaybackState(
-      controls:[MediaControl.skipToPrevious,engine.playing?MediaControl.pause:MediaControl.play,MediaControl.skipToNext,MediaControl.stop],
+      controls:[MediaControl.skipToPrevious,playbackRequested?MediaControl.pause:MediaControl.play,MediaControl.skipToNext,MediaControl.stop],
       systemActions:const {MediaAction.seek},
       androidCompactActionIndices:const [0,1,2],
-      processingState:switch(state){
+      processingState:waitingForRadio?AudioProcessingState.buffering:switch(state){
         ProcessingState.idle=>AudioProcessingState.idle,
         ProcessingState.loading=>AudioProcessingState.loading,
         ProcessingState.buffering=>AudioProcessingState.buffering,
         ProcessingState.ready=>AudioProcessingState.ready,
         ProcessingState.completed=>AudioProcessingState.completed,
       },
-      playing:engine.playing,updatePosition:engine.position,
+      playing:playbackRequested,updatePosition:engine.position,
       bufferedPosition:engine.bufferedPosition,speed:engine.speed,
       queueIndex:index>=0?index:null,
       repeatMode:_repeatOne?AudioServiceRepeatMode.one:AudioServiceRepeatMode.none));
@@ -389,7 +391,7 @@ class LainPlayer extends BaseAudioHandler {
       if(generation==_generation&&identical(_mixedRadio,radio)){
         radio.close();_mixedRadio=null;_mixedWaiting=false;mixedStatus='Не удалось пополнить смешанную волну.';
       }
-    }finally{if(identical(_mixedFetching,radio))_mixedFetching=null;changed();}
+    }finally{if(identical(_mixedFetching,radio))_mixedFetching=null;_publish();}
   }
   Future<void> removeUpcomingMixed(String key)=>_serial(()async{
     final pos=mixedTracks.indexWhere((e)=>e.key==key);
@@ -460,7 +462,7 @@ class LainPlayer extends BaseAudioHandler {
       if(generation==_generation&&identical(_radio,radio)){
         radio.close();_radio=null;_radioWaiting=false;radioStatus='Не удалось пополнить волну Audius. Запусти её снова позже.';
       }
-    }finally{if(identical(_radioFetching,radio))_radioFetching=null;changed();}
+    }finally{if(identical(_radioFetching,radio))_radioFetching=null;_publish();}
   }
   Future<void> removeUpcomingAudius(String id)=>_serial(()async{
     _radio?.exclude(id);_mixedRadio?.excludeOnline(id);
