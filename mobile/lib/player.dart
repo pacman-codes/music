@@ -338,6 +338,7 @@ class LainPlayer extends BaseAudioHandler {
     await _loadMixed(0);
   });
   Future<void> removeUpcomingLocal(int id)=>_serial(()async{
+    _mixedRadio?.excludeLocal(id);
     if(mixedMode){for(var i=mixedTracks.length-1;i>index;i--){if(mixedTracks[i].local?.id==id)mixedTracks.removeAt(i);}}
     else{for(var i=tracks.length-1;i>index;i--){if(tracks[i].id==id)tracks.removeAt(i);}}
     _syncQueue();
@@ -462,9 +463,10 @@ class LainPlayer extends BaseAudioHandler {
     }finally{if(identical(_radioFetching,radio))_radioFetching=null;changed();}
   }
   Future<void> removeUpcomingAudius(String id)=>_serial(()async{
-    if(mixedMode){final pos=mixedTracks.indexWhere((e)=>e.online?.id==id);if(pos>index){mixedTracks.removeAt(pos);_syncQueue();}return;}
-    final pos=audiusTracks.indexWhere((t)=>t.id==id);
-    if(pos>index){audiusTracks.removeAt(pos);_syncQueue();}
+    _radio?.exclude(id);_mixedRadio?.excludeOnline(id);
+    if(mixedMode){for(var i=mixedTracks.length-1;i>index;i--){if(mixedTracks[i].online?.id==id)mixedTracks.removeAt(i);}_syncQueue();return;}
+    for(var i=audiusTracks.length-1;i>index;i--){if(audiusTracks[i].id==id)audiusTracks.removeAt(i);}
+    _syncQueue();
   });
   Future<void> _load(int next,{int position=0})async{
     if(api==null||next<0||next>=tracks.length)return;
@@ -520,11 +522,12 @@ class LainPlayer extends BaseAudioHandler {
     if(waveMode!=null){unawaited(_refill());}
   }
   @override Future<void> play()=>_serial(()async{
-    if(mixedMode){if(_restored){await _resumeOnlineQueue(mixed:true);return;}if(_mixedWaiting&&_mixedRadio!=null){unawaited(_refillMixed());return;}if(_finished||engine.processingState==ProcessingState.idle){await _loadMixed(index);return;}unawaited(engine.play().catchError((Object _){error='Аудио недоступно';changed();}));return;}
+    if(mixedMode){if(_restored){await _resumeOnlineQueue(mixed:true);return;}if(_finished&&index+1<mixedTracks.length){await _loadMixed(index+1);return;}if(_finished&&_mixedRadio!=null){_mixedWaiting=true;unawaited(_refillMixed());changed();return;}if(_finished||engine.processingState==ProcessingState.idle){await _loadMixed(index);return;}unawaited(engine.play().catchError((Object _){error='Аудио недоступно';changed();}));return;}
     if(audiusMode){
       if(audiusCurrent==null)return;
       if(_restored){await _resumeOnlineQueue(mixed:false);return;}
-      if(_radioWaiting&&_radio!=null){unawaited(_refillAudius());return;}
+      if(_finished&&index+1<audiusTracks.length){await _loadAudius(index+1);return;}
+      if(_finished&&_radio!=null){_radioWaiting=true;unawaited(_refillAudius());changed();return;}
       if(_finished||engine.processingState==ProcessingState.idle){await _loadAudius(index);return;}
       unawaited(engine.play().catchError((Object _){error='Поток Audius недоступен';changed();}));return;
     }
