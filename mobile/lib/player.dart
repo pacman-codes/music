@@ -11,6 +11,7 @@ import 'audius_radio.dart';
 import 'mixed_queue.dart';
 import 'mixed_radio.dart';
 import 'online_queue_snapshot.dart';
+import 'playback_completion.dart';
 
 class LainPlayer extends BaseAudioHandler {
   final AndroidEqualizer? equalizer;
@@ -36,7 +37,8 @@ class LainPlayer extends BaseAudioHandler {
   bool get audiusMode=>audiusTracks.isNotEmpty;
   AudiusTrack? get audiusCurrent=>mixedMode?mixedCurrent?.online:index>=0&&index<audiusTracks.length?audiusTracks[index]:null;
   bool get hasCurrent=>current!=null||audiusCurrent!=null;
-  bool _localWaiting=false,_completionQueued=false;
+  bool _localWaiting=false;
+  final _completion=PlaybackCompletion();
   bool get waitingForRadio=>_radioWaiting||_mixedWaiting||_localWaiting;
   bool _switchingSource=false;
   bool get playbackRequested=>engine.playing||waitingForRadio||_switchingSource;
@@ -104,15 +106,15 @@ class LainPlayer extends BaseAudioHandler {
       }
     });
   }
+  PlaybackAttempt get _attempt=>(_generation,index,_playId);
   void _scheduleCompletion(){
-    if(busy||_completionQueued||_finished||!hasCurrent||!engine.playing||
-       engine.processingState!=ProcessingState.completed)return;
-    final generation=_generation,position=index,playId=_playId;
-    _completionQueued=true;
+    final scheduled=_completion.schedule(_attempt,busy:busy,finished:_finished,
+      playing:engine.playing,completed:engine.processingState==ProcessingState.completed,
+      hasCurrent:hasCurrent);
+    if(scheduled==null)return;
     unawaited(_serial(()async{
-      _completionQueued=false;
-      if(generation==_generation&&position==index&&playId==_playId&&!_finished&&
-         engine.playing&&engine.processingState==ProcessingState.completed){
+      if(_completion.claim(scheduled,_attempt,finished:_finished,
+          playing:engine.playing,completed:engine.processingState==ProcessingState.completed)){
         await _advance('complete');
       }
     }));
@@ -540,7 +542,7 @@ class LainPlayer extends BaseAudioHandler {
       if(_radioWaiting)unawaited(_refillAudius());
       return;
     }
-    if(current==null||_finished)return;
+    if(current==null||(outcome=='complete'&&_finished))return;
     _finish(outcome);
     if(outcome=='complete'&&_repeatOne){await _load(index);return;}
     if(index+1<tracks.length){await _load(index+1);return;}
