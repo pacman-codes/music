@@ -65,7 +65,7 @@ class AudiusStream {
       final response=await transport.send(request).timeout(_timeout);
       if(response.statusCode!=200){
         await response.stream.listen(null).cancel();
-        if([401,403,404,429,451].contains(response.statusCode))throw AudiusHttpError(response.statusCode);
+        if([401,403,404,410,429,451].contains(response.statusCode))throw AudiusHttpError(response.statusCode);
         return track.streamUri;
       }
       final type=(response.headers['content-type']??'').split(';').first.trim().toLowerCase();
