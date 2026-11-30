@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -49,6 +50,28 @@ void main(){
     final large=MockClient((_)async=>http.Response.bytes(Uint8List(1536*1024+1),200,headers:{'content-type':'image/png'}));
     addTearDown(large.close);
     expect(await fetchArtwork(large,[image],online:true),isNull);
+  });
+  test('shared artwork loader deduplicates, bounds and caches requests',()async{
+    final gates=<Completer<http.Response>>[];
+    final loader=ArtworkLoader(maxActive:1,maxPending:1,createClient:()=>MockClient((_)async{
+      final gate=Completer<http.Response>();gates.add(gate);return gate.future;
+    }));
+    final first=loader.load([image],online:true);
+    final duplicate=loader.load([image],online:true);
+    expect(identical(first,duplicate),true);
+    final second=loader.load([mirror],online:true);
+    expect(await loader.load([album],online:false),isNull);
+    await Future<void>.delayed(Duration.zero);
+    expect(gates.length,1);
+    gates.first.complete(http.Response.bytes([1,2,3],200,headers:{'content-type':'image/jpeg'}));
+    expect(await first,Uint8List.fromList([1,2,3]));
+    expect(await duplicate,Uint8List.fromList([1,2,3]));
+    await Future<void>.delayed(Duration.zero);
+    expect(gates.length,2);
+    gates.last.complete(http.Response.bytes([4,5,6],200,headers:{'content-type':'image/jpeg'}));
+    expect(await second,Uint8List.fromList([4,5,6]));
+    expect(await loader.load([image],online:true),Uint8List.fromList([1,2,3]));
+    expect(gates.length,2);
   });
   test('restored artwork metadata is validated again',(){
     final track=AudiusDiscovery.parse({'data':[{'id':'abc','title':'Song','user':{'name':'Artist'},'genre':'Jungle','is_streamable':true,'artwork':{'480x480':image}}]},'Jungle').single;
