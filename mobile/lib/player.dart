@@ -36,7 +36,8 @@ class LainPlayer extends BaseAudioHandler {
   bool get audiusMode=>audiusTracks.isNotEmpty;
   AudiusTrack? get audiusCurrent=>mixedMode?mixedCurrent?.online:index>=0&&index<audiusTracks.length?audiusTracks[index]:null;
   bool get hasCurrent=>current!=null||audiusCurrent!=null;
-  bool get waitingForRadio=>_radioWaiting||_mixedWaiting;
+  bool _localWaiting=false,_completionQueued=false;
+  bool get waitingForRadio=>_radioWaiting||_mixedWaiting||_localWaiting;
   bool _switchingSource=false;
   bool get playbackRequested=>engine.playing||waitingForRadio||_switchingSource;
   final preparing=<int,Track>{};
@@ -80,14 +81,7 @@ class LainPlayer extends BaseAudioHandler {
     engine.playbackEventStream.listen((_)=>_publish(),onError:(Object e){error='Ошибка воспроизведения';changed();});
     engine.playerStateStream.listen((state){
       _publish();
-      if(state.processingState==ProcessingState.completed&&!busy&&!_finished&&hasCurrent){
-        final generation=_generation,position=index;
-        unawaited(_serial(()async{
-          if(generation==_generation&&position==index&&engine.processingState==ProcessingState.completed){
-            await _advance('complete');
-          }
-        }));
-      }
+      _scheduleCompletion();
     });
     engine.durationStream.listen((d){
       final item=mediaItem.value;
@@ -109,11 +103,24 @@ class LainPlayer extends BaseAudioHandler {
       }
     });
   }
+  void _scheduleCompletion(){
+    if(busy||_completionQueued||_finished||!hasCurrent||!engine.playing||
+       engine.processingState!=ProcessingState.completed)return;
+    final generation=_generation,position=index,playId=_playId;
+    _completionQueued=true;
+    unawaited(_serial(()async{
+      _completionQueued=false;
+      if(generation==_generation&&position==index&&playId==_playId&&!_finished&&
+         engine.playing&&engine.processingState==ProcessingState.completed){
+        await _advance('complete');
+      }
+    }));
+  }
   Future<void> _serial(Future<void> Function() task){
     final next=_tail.then((_)async{
       busy=true;changed();
       try{await task();error=null;}catch(e){error=e is ApiError?e.toString():e is FormatException&&e.message=='Audius stream unavailable'?'Поток Audius недоступен. Попробуй следующий трек.':e is FormatException&&e.message=='Switch to local playback first'?'Сначала включи локальную музыку.':'Не удалось выполнить действие';}
-      finally{busy=false;_publish();_persist();}
+      finally{busy=false;_publish();_persist();_scheduleCompletion();}
     });
     _tail=next;
     return next;
@@ -324,7 +331,7 @@ class LainPlayer extends BaseAudioHandler {
     index=-1;mediaItem.add(null);_syncQueue();
     if(tracks.isNotEmpty){await _load(0);}
     else if(preparing.isEmpty){throw const ApiError(404);}
-    else {unawaited(_poll());}
+    else {_localWaiting=true;_publish();unawaited(_poll());}
   });
   /// Use the same audio engine and system media controls, but never treat
   /// a public provider ID as a local DB track or pass LAIN headers to Audius.
@@ -446,6 +453,7 @@ class LainPlayer extends BaseAudioHandler {
     _publish();
   }
   void _resetAudiusRadio(){
+    _localWaiting=false;
     _radio?.close();_radio=null;_radioWaiting=false;_radioNextAt=0;radioStatus=null;
     _mixedRadio?.close();_mixedRadio=null;_mixedWaiting=false;_mixedNextAt=0;mixedStatus=null;
   }
@@ -479,6 +487,7 @@ class LainPlayer extends BaseAudioHandler {
   });
   Future<void> _load(int next,{int position=0})=>_switchSource(()async{
     if(api==null||next<0||next>=tracks.length)return;
+    _localWaiting=false;
     await engine.stop();
     index=next;
     if(waveMode!=null&&index>30){tracks.removeRange(0,index-10);index=10;_syncQueue();}
@@ -531,8 +540,10 @@ class LainPlayer extends BaseAudioHandler {
     _finish(outcome);
     if(outcome=='complete'&&_repeatOne){await _load(index);return;}
     if(index+1<tracks.length){await _load(index+1);return;}
+    _localWaiting=waveMode!=null;
+    if(_localWaiting)_publish();
     await engine.stop();
-    if(waveMode!=null){unawaited(_refill());}
+    if(_localWaiting){unawaited(_refill());}
   }
   @override Future<void> play()=>_serial(()async{
     if(mixedMode){if(_restored){await _resumeOnlineQueue(mixed:true);return;}if(_finished&&index+1<mixedTracks.length){await _loadMixed(index+1);return;}if(_finished&&_mixedRadio!=null){_mixedWaiting=true;unawaited(_refillMixed());changed();return;}if(_finished||engine.processingState==ProcessingState.idle){await _loadMixed(index);return;}unawaited(engine.play().catchError((Object _){error='Аудио недоступно';changed();}));return;}
@@ -544,8 +555,12 @@ class LainPlayer extends BaseAudioHandler {
       if(_finished||engine.processingState==ProcessingState.idle){await _loadAudius(index);return;}
       unawaited(engine.play().catchError((Object _){error='Поток Audius недоступен';changed();}));return;
     }
-    if(current==null)return;
+    if(current==null&&waveMode==null)return;
     if(_restored){await _load(index,position:_resumePosition);return;}
+    if(waveMode!=null&&(_finished||index<0)){
+      if(index+1<tracks.length){await _load(index+1);return;}
+      _localWaiting=true;unawaited(_refill());unawaited(_poll());return;
+    }
     if(_finished){await _load(index);return;}
     if(engine.processingState==ProcessingState.idle){await _load(index);return;}
     unawaited(engine.play().catchError((Object _){error='Аудио недоступно';changed();}));
@@ -562,7 +577,7 @@ class LainPlayer extends BaseAudioHandler {
     }
   }
   @override Future<void> pause()=>_serial(()async{
-    _radioWaiting=false;_mixedWaiting=false;
+    _radioWaiting=false;_mixedWaiting=false;_localWaiting=false;
     await engine.pause();
     if(_started&&!_finished&&_listened>_lastProgress){_lastProgress=_listened;_report('progress');}
     if(shareProgress&&!offlineOnly&&!_restored)unawaited(publishCheckpoint(quiet:true));
@@ -621,11 +636,10 @@ class LainPlayer extends BaseAudioHandler {
       if(next.isEmpty&&_finished&&ready.isNotEmpty){next.addAll(ready);}
       for(final t in client.rows(data['preparing'])){preparing[t.id]=t;}
       if(next.isNotEmpty){
-        final wasFinished=_finished;
         for(final t in next){preparing.remove(t.id);}
         tracks.addAll(next);_syncQueue();
-        if(wasFinished||index<0){
-          unawaited(_serial(()async{if(generation==_generation&&(_finished||index<0)&&index+1<tracks.length)await _load(index+1);}));
+        if(_localWaiting){
+          unawaited(_serial(()async{if(generation==_generation&&_localWaiting&&(_finished||index<0)&&index+1<tracks.length)await _load(index+1);}));
         }
         unawaited(_warm());
       }
@@ -647,8 +661,8 @@ class LainPlayer extends BaseAudioHandler {
         }else if(['failed','unavailable','busy','not_queued'].contains(status)){preparing.remove(id);}
       }
       _syncQueue();
-      if((_finished||index<0)&&index+1<tracks.length){
-        unawaited(_serial(()async{if(generation==_generation&&(_finished||index<0))await _load(index+1);}));
+      if(_localWaiting&&(_finished||index<0)&&index+1<tracks.length){
+        unawaited(_serial(()async{if(generation==_generation&&_localWaiting&&(_finished||index<0)&&index+1<tracks.length)await _load(index+1);}));
       }
       unawaited(_warm());
     }catch(_){}finally{_polling=false;}
