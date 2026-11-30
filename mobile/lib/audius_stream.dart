@@ -21,6 +21,33 @@ class AudiusStream {
     return uri;
   }
 
+  /// Diagnostic after a failed decoder load, not a second normal play.
+  /// Only sample the first bytes; never retain the audio or expose the URL.
+  static Future<String> probe(Uri uri,{http.Client? client})async{
+    if(safeNode(uri.toString())==null)return 'адрес не поддерживается';
+    final own=client==null;
+    final transport=client??http.Client();
+    try{
+      final request=http.Request('GET',uri)..followRedirects=false
+        ..headers['Range']='bytes=0-1023'
+        ..headers['Accept']='audio/*,application/octet-stream';
+      final response=await transport.send(request).timeout(const Duration(seconds:5));
+      final status=response.statusCode;
+      if(status!=200&&status!=206){
+        await response.stream.listen(null).cancel();
+        return 'HTTP $status';
+      }
+      final type=(response.headers['content-type']??'').split(';').first.trim().toLowerCase();
+      if(!type.startsWith('audio/')&&type!='application/octet-stream'){
+        await response.stream.listen(null).cancel();
+        return 'HTTP $status, ответ не является аудио';
+      }
+      final chunk=await response.stream.first.timeout(const Duration(seconds:5));
+      return chunk.isEmpty?'HTTP $status, пустой ответ':'HTTP $status, аудиоданные получены';
+    }catch(_){return 'нет ответа аудиосервера';}
+    finally{if(own)transport.close();}
+  }
+
   /// Use the documented no_redirect mode; fall back to the official endpoint
   /// if this mode is unavailable or the returned node isn't recognized.
   static Future<Uri> resolve(AudiusTrack track,{http.Client? client})async{
