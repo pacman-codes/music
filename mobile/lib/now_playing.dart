@@ -33,7 +33,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
       return Scaffold(appBar:AppBar(title:const Text('Сейчас играет'),actions:[
         IconButton(onPressed:track==null?null:()=>widget.feedback(track),icon:const Icon(Icons.more_horiz)),
       ]),body:track==null?const Center(child:Text('Выбери песню')):
-      LainBackdrop(child:ListView(padding:const EdgeInsets.all(20),children:[
+      ArtworkBackdrop(urls:track.artwork,online:false,child:ListView(padding:const EdgeInsets.all(20),children:[
         SpectrumCover(artwork:(size)=>TrackArtwork(urls:track.artwork,online:false,size:size)),
         const SizedBox(height:20),
         Text(track.title,style:Theme.of(context).textTheme.headlineMedium),
@@ -62,8 +62,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
           IconButton(onPressed:player.busy?null:player.toggleRepeat,icon:Icon(player.repeatOne?Icons.repeat_one:Icons.repeat),
             tooltip:'Повтор трека',color:player.repeatOne?Theme.of(context).colorScheme.primary:null),
           IconButton(onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous,size:36)),
-          IconButton(onPressed:player.busy?null:player.playbackRequested?player.pause:player.play,
-            color:LainDesign.violet,icon:Icon(player.playbackRequested?Icons.pause_circle_filled:Icons.play_circle_fill,size:68)),
+          LainTransportButton(playing:player.playbackRequested,onPressed:player.busy?null:player.playbackRequested?player.pause:player.play),
           IconButton(onPressed:player.busy?null:player.skipToNext,icon:const Icon(Icons.skip_next,size:36)),
           IconButton(onPressed:()=>widget.download([track]),icon:Icon(player.cache?.isPinned(track.id)==true?Icons.download_done:Icons.download),
             tooltip:'Скачать оригинал'),
@@ -109,7 +108,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
     appBar:AppBar(title:const Text('Сейчас играет · Audius'),actions:[
       IconButton(onPressed:()=>onlineFeedback(track),tooltip:'Оценить',icon:const Icon(Icons.more_horiz)),
     ]),
-    body:LainBackdrop(child:ListView(padding:const EdgeInsets.all(20),children:[
+    body:ArtworkBackdrop(urls:track.artwork,online:true,child:ListView(padding:const EdgeInsets.all(20),children:[
       SpectrumCover(artwork:(size)=>TrackArtwork(urls:track.artwork,online:true,size:size)),
       const SizedBox(height:20),
       Text(track.title,style:Theme.of(context).textTheme.headlineMedium),
@@ -124,8 +123,8 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
         final pos=value.clamp(0,duration).toDouble();
         return Column(children:[
           Slider(value:pos,max:duration>0?duration.toDouble():1,
-            onChanged:duration>0&&!player.busy?(v){}:null,
-            onChangeEnd:duration>0&&!player.busy?(v)=>player.seek(Duration(milliseconds:v.round())):null),
+            onChanged:duration>0&&!player.busy?(v)=>setState((){drag=v;dragOnline=track.id;dragTrack=null;}):null,
+            onChangeEnd:duration>0&&!player.busy?(v){setState(()=>drag=null);player.seek(Duration(milliseconds:v.round()));}:null),
           Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
             Text(clockLabel(duration==0?player.displayedPosition:pos.toInt())),Text(duration>0?clockLabel(duration):'—'),
           ]),
@@ -134,9 +133,9 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
       if(player.busy||player.engine.processingState==ProcessingState.loading||player.engine.processingState==ProcessingState.buffering)
         const LinearProgressIndicator(),
       Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[
-        IconButton(onPressed:player.busy?null:player.toggleRepeat,icon:Icon(player.repeatOne?Icons.repeat_one:Icons.repeat),tooltip:'Повтор трека'),
+        IconButton(onPressed:player.busy?null:player.toggleRepeat,icon:Icon(player.repeatOne?Icons.repeat_one:Icons.repeat),tooltip:'Повтор трека',color:player.repeatOne?LainDesign.violet:null),
         IconButton(onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous,size:36)),
-        IconButton(onPressed:player.busy?null:player.playbackRequested?player.pause:player.play,color:LainDesign.violet,icon:Icon(player.playbackRequested?Icons.pause_circle_filled:Icons.play_circle_fill,size:68)),
+        LainTransportButton(playing:player.playbackRequested,onPressed:player.busy?null:player.playbackRequested?player.pause:player.play),
         IconButton(onPressed:player.busy?null:player.skipToNext,icon:const Icon(Icons.skip_next,size:36)),
         IconButton(onPressed:player.busy?null:player.stop,icon:const Icon(Icons.stop),tooltip:'Остановить'),
       ]),

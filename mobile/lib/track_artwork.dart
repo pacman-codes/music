@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'lain_design.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'artwork_urls.dart';
@@ -98,6 +100,62 @@ class ArtworkLoader {
   }
 }
 
+final _sharedArtworkLoader = ArtworkLoader();
+
+/// Choose a bounded accent from a tiny decoded cover, not from its URL.
+Color? artworkAccent(Uint8List rgba) {
+  double r = 0, g = 0, b = 0, total = 0;
+  for (var i = 0; i + 3 < rgba.length; i += 4) {
+    final red = rgba[i], green = rgba[i+1], blue = rgba[i+2];
+    final high = [red,green,blue].reduce((x,y) => x > y ? x : y);
+    final low = [red,green,blue].reduce((x,y) => x < y ? x : y);
+    if (rgba[i+3] < 180 || high < 35 || high-low < 15) continue;
+    final weight = (high-low) / 255.0;
+    r += red * weight; g += green * weight; b += blue * weight; total += weight;
+  }
+  if (total == 0) return null;
+  return Color.fromARGB(255,(r/total).round(),(g/total).round(),(b/total).round());
+}
+
+Future<Color?> _coverAccent(List<String> urls, bool online) async {
+  try {
+    final bytes = await _sharedArtworkLoader.load(urls, online: online);
+    if (bytes == null) return null;
+    final codec = await ui.instantiateImageCodec(bytes, targetWidth: 16, targetHeight: 16);
+    try {
+      final frame = await codec.getNextFrame();
+      try {
+        final data = await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
+        return data == null ? null : artworkAccent(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+      } finally { frame.image.dispose(); }
+    } finally { codec.dispose(); }
+  } catch (_) { return null; }
+}
+
+/// The player alone samples the existing bounded artwork loader. No polling
+/// or repeated decode on position updates; old cover futures cannot set tint.
+class ArtworkBackdrop extends StatefulWidget {
+  final List<String> urls;
+  final bool online;
+  final Widget child;
+  const ArtworkBackdrop({super.key, required this.urls, required this.online, required this.child});
+  @override State<ArtworkBackdrop> createState() => _ArtworkBackdropState();
+}
+class _ArtworkBackdropState extends State<ArtworkBackdrop> {
+  late Future<Color?> _accent;
+  void _load() { _accent = _coverAccent(widget.urls, widget.online); }
+  @override void initState() { super.initState(); _load(); }
+  @override void didUpdateWidget(covariant ArtworkBackdrop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.online != widget.online || oldWidget.urls.join('|') != widget.urls.join('|')) _load();
+  }
+  @override Widget build(BuildContext context) => FutureBuilder<Color?>(
+    key: ValueKey((widget.online?'online:':'local:')+widget.urls.join('|')),
+    future: _accent,
+    builder: (_, snapshot) => LainBackdrop(accent: snapshot.data, child: widget.child),
+  );
+}
+
 class TrackArtwork extends StatefulWidget {
   final List<String> urls;
   final bool online;
@@ -108,7 +166,7 @@ class TrackArtwork extends StatefulWidget {
 
 class _TrackArtworkState extends State<TrackArtwork>{
   Future<Uint8List?>? _future;
-  static final _loader=ArtworkLoader();
+  static final _loader=_sharedArtworkLoader;
   String get _cacheKey=>(widget.online?'online:':'local:')+widget.urls.join('|');
 
   @override void initState(){super.initState();_load();}
@@ -121,7 +179,10 @@ class _TrackArtworkState extends State<TrackArtwork>{
   }
   Widget fallback()=>DecoratedBox(decoration:const BoxDecoration(
     gradient:LinearGradient(colors:[Color(0xff3d285f),Color(0xff171421)])),
-    child:Center(child:Icon(widget.online?Icons.cloud_circle:Icons.album_rounded,size:widget.size*.48,color:const Color(0xffc7b4ff))));
+    child:Stack(alignment:Alignment.center,children:[
+      const Positioned.fill(child:Opacity(opacity:.55,child:CustomPaint(painter:SpectrumRings()))),
+      Icon(widget.online?Icons.cloud_circle:Icons.album_rounded,size:widget.size*.30,color:const Color(0xffc7b4ff)),
+    ]));
   @override Widget build(BuildContext context)=>ClipRRect(
     borderRadius:BorderRadius.circular(widget.size>100?24:8),
     child:SizedBox(width:widget.size,height:widget.size,child:FutureBuilder<Uint8List?>(

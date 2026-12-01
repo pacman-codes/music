@@ -1,5 +1,6 @@
 import 'audius_collections_page.dart';
 import 'track_artwork.dart';
+import 'lain_design.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'audius.dart';
@@ -199,9 +200,10 @@ class _AudiusPageState extends State<AudiusPage> {
     appBar: AppBar(title: const Text('Audius · новая музыка'), actions: [
       IconButton(onPressed: loading || saving ? null : load, icon: const Icon(Icons.refresh)),
     ]),
-    body: ListView(padding:const EdgeInsets.only(bottom:16),children: [
-      ListTile(leading:const Icon(Icons.library_music),title:const Text('Мои оценки · 5 списков'),onTap:player.api==null?null:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusCollectionsPage(player:player)))),
-      const Padding(padding: EdgeInsets.all(12), child: Text('Онлайн-потоки Audius. Оценки сохраняются в LAIN. Воспроизведение продолжится в основном плеере.')),
+    body: LainBackdrop(child:ListView(padding:const EdgeInsets.all(16),children: [
+      const GlassPanel(spectrum:true,child:LainSection(eyebrow:'A U D I U S',title:'За пределами коллекции',subtitle:'Онлайн-потоки и новые музыкальные открытия. Оценки сохраняются в LAIN.')),
+      const SizedBox(height:8),
+      ListTile(leading:const Icon(Icons.library_music),title:const Text('Мои оценки · 5 списков'),trailing:const Icon(Icons.chevron_right),onTap:player.api==null?null:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusCollectionsPage(player:player)))),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: DropdownButton<String>(
         isExpanded: true, value: genre,
         items: [const DropdownMenuItem(value:personalKey,child:Text('Для тебя')),const DropdownMenuItem(value:searchKey,child:Text('Поиск')), ...AudiusDiscovery.musicGenres.map((g) => DropdownMenuItem(value: g, child: Text(g)))],
@@ -217,10 +219,15 @@ class _AudiusPageState extends State<AudiusPage> {
       FilledButton.icon(onPressed:loading||saving||player.busy||ranked.isEmpty?null:playAll,icon:const Icon(Icons.play_arrow),label:const Text('Слушать подборку')),
       if(isPersonal) FilledButton.icon(onPressed:loading||saving||player.busy||ranked.isEmpty?null:startRadio,icon:const Icon(Icons.waves),label:const Text('Персональная онлайн-волна')),
       if(isPersonal) ...[
+        const SizedBox(height:12),
+        GlassPanel(child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text('Смешанная волна',style:Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height:6),
         Text('Доля Audius в смешанной подборке: $onlinePercent%'),
         Slider(value:onlinePercent.toDouble(),min:25,max:75,divisions:2,label:'$onlinePercent%',onChanged:player.busy?null:(v)=>setState(()=>onlinePercent=v.round())),
         OutlinedButton.icon(onPressed:loading||saving||player.busy||ranked.isEmpty?null:startMixed,icon:const Icon(Icons.shuffle),label:const Text('Смешать с медиатекой')),
         FilledButton.icon(onPressed:loading||saving||player.busy||ranked.isEmpty?null:()=>startMixed(radio:true),icon:const Icon(Icons.waves),label:const Text('Смешанная волна')),
+        ])),
       ],
       if(player.radioLoading||player.mixedLoading)const Text('Пополняем очередь…'),
       if(player.mixedStatus!=null)Padding(padding:const EdgeInsets.all(8),child:Text(player.mixedStatus!)),
@@ -249,6 +256,6 @@ class _AudiusPageState extends State<AudiusPage> {
             onTap: player.busy || loading || saving ? null : () => play(track),
           ),
       if(isSearch&&searchMore)TextButton(onPressed:loading||saving?null:()=>search(append:true),child:const Text('Ещё результаты')),
-    ]),
+    ])),
   );
 }

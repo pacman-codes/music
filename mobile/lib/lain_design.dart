@@ -67,13 +67,17 @@ class LainDesign {
 
 class LainBackdrop extends StatelessWidget {
   final Widget child;
-  const LainBackdrop({super.key, required this.child});
+  final Color? accent;
+  const LainBackdrop({super.key, required this.child, this.accent});
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(gradient: RadialGradient(
-      center: Alignment(-.85,-.95), radius: 1.5,
-      colors: [Color(0xff423360), Color(0xff222a49), LainDesign.ink],
-      stops: [0,.45,1])),
+    decoration: BoxDecoration(gradient: RadialGradient(
+      center: const Alignment(-.85,-.95), radius: 1.5,
+      colors: [accent == null ? const Color(0xff423360) :
+        Color.lerp(LainDesign.ink, accent, .40)!,
+        accent == null ? const Color(0xff222a49) :
+        Color.lerp(LainDesign.ink, accent, .19)!, LainDesign.ink],
+      stops: const [0,.45,1])),
     child: child,
   );
 }
@@ -139,4 +143,39 @@ class SpectrumCover extends StatelessWidget {
         ClipOval(child: artwork(size * .77)),
       ]))));
   });
+}
+
+/// Compact, reusable section hierarchy for all music screens.
+class LainSection extends StatelessWidget {
+  final String eyebrow, title;
+  final String? subtitle;
+  const LainSection({super.key, required this.eyebrow, required this.title, this.subtitle});
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(eyebrow, style: const TextStyle(color: LainDesign.violet,
+        letterSpacing: 2, fontSize: 11, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 5),
+      Text(title, style: Theme.of(context).textTheme.headlineMedium),
+      if (subtitle != null) ...[
+        const SizedBox(height: 5),
+        Text(subtitle!, style: const TextStyle(color: LainDesign.muted)),
+      ],
+    ]),
+  );
+}
+
+class LainTransportButton extends StatelessWidget {
+  final bool playing;
+  final VoidCallback? onPressed;
+  const LainTransportButton({super.key, required this.playing, required this.onPressed});
+  @override
+  Widget build(BuildContext context) => IconButton.filled(
+    tooltip: playing ? 'Пауза' : 'Воспроизвести',
+    onPressed: onPressed,
+    style: IconButton.styleFrom(minimumSize: const Size(64,64),
+      backgroundColor: LainDesign.violet, foregroundColor: LainDesign.ink),
+    iconSize: 32, icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+  );
 }

@@ -322,9 +322,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
         subtitle:Text(player.tracks[i].artist),onTap:()=>player.skipToQueueItem(i),trailing:IconButton(icon:const Icon(Icons.more_horiz),onPressed:()=>feedback(player.tracks[i]))),
   ]);
   Widget collection()=>Column(children:[
-    Padding(padding:const EdgeInsets.all(12),child:TextField(controller:search,onSubmitted:(_)=>loadLibrary(),
+    Padding(padding:const EdgeInsets.fromLTRB(16,12,16,0),child:Align(alignment:Alignment.centerLeft,child:LainSection(eyebrow:'L I B R A R Y',title:'Твоя коллекция',subtitle:'Поиск по музыкальной медиатеке'))),
+    Padding(padding:const EdgeInsets.all(12),child:TextField(controller:search,textInputAction:TextInputAction.search,onSubmitted:(_)=>loadLibrary(),
       decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'Песня или исполнитель',suffixIcon:IconButton(icon:const Icon(Icons.arrow_forward),onPressed:()=>loadLibrary())))),
-    Expanded(child:RefreshIndicator(onRefresh:loadLibrary,child:ListView(children:[
+    Expanded(child:RefreshIndicator(onRefresh:loadLibrary,child:ListView(padding:const EdgeInsets.symmetric(horizontal:8),physics:const AlwaysScrollableScrollPhysics(),children:[
       for(final t in library)trackRow(t,library),
       if(library.isEmpty)const ListTile(title:Text('Нет треков')),
       if(before!=null)TextButton(onPressed:loading?null:()=>loadLibrary(more:true),child:const Text('Ещё')),
@@ -436,18 +437,27 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
     ],
   ]);
   Widget profile()=>ListView(padding:const EdgeInsets.all(16),children:[
+    GlassPanel(spectrum:true,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      const LainSection(eyebrow:'L I S T E N E R',title:'Музыкальный профиль',subtitle:'Твои предпочтения и история'),
+      if(taste!=null) Wrap(spacing:8,runSpacing:6,children:[
+        Chip(label:Text('${taste!['available_count']} готовых')),
+        Chip(label:Text('${taste!['liked_count']} понравились')),
+        Chip(label:Text('${taste!['rated_count']} оценено')),
+      ]),
+    ])),
+    const SizedBox(height:16),
     if(taste!=null)...[
-      Text('Музыкальный профиль',style:Theme.of(context).textTheme.titleLarge),
-      Text('${taste!['available_count']} готовых · ${taste!['liked_count']} понравились · ${taste!['rated_count']} оценено'),
+      Text('Любимые исполнители',style:Theme.of(context).textTheme.titleLarge),
       for(final a in taste!['artists'] as List)Padding(padding:const EdgeInsets.symmetric(vertical:6),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
         Text(a['name'] as String),LinearProgressIndicator(value:((a['affinity'] as num)/4.5).clamp(0,1).toDouble()),
       ])),
       const Text('Вес предпочтения — внутренний коэффициент, не процент совпадения.'),
       const SizedBox(height:20),
     ],
-    if(Platform.isAndroid)ListTile(leading:const Icon(Icons.system_update),title:const Text('Обновления LAIN'),subtitle:const Text('Проверить новую версию'),onTap:showUpdates),
+    if(Platform.isAndroid)GlassPanel(padding:EdgeInsets.zero,child:ListTile(leading:const Icon(Icons.system_update),title:const Text('Обновления LAIN'),subtitle:const Text('Проверить новую версию'),trailing:const Icon(Icons.chevron_right),onTap:showUpdates)),
     ListTile(leading:const Icon(Icons.graphic_eq),title:const Text('По звучанию'),subtitle:const Text('Нейроподборка локальной музыки'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>NeuralTastePage(api:api,player:player)))),
     ListTile(leading:const Icon(Icons.bar_chart),title:const Text('Статистика прослушивания'),subtitle:const Text('Время, треки и исполнители'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>ListeningSummaryPage(api:api)))),
+    const SizedBox(height:16),
     Text('Настройки Волны',style:Theme.of(context).textTheme.titleLarge),
     if(settings!=null)...[
       DropdownButton<String>(value:settings!['preset'] as String,isExpanded:true,items:const [
