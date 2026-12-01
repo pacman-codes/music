@@ -1,13 +1,14 @@
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 /// LAIN's spectrum-glass visual system. Static gradients rather than
 /// full-screen backdrop filters keep the player inexpensive to render.
 class LainDesign {
-  static const ink = Color(0xff100f1c);
+  static const ink = Color(0xff11132d);
   static const glass = Color(0x20c7c3ff);
   static const edge = Color(0x37dedaff);
-  static const violet = Color(0xffc7baff);
-  static const muted = Color(0xffc5bfd8);
+  static const violet = Color(0xffe1dbff);
+  static const muted = Color(0xffd0d5ed);
   static const spectral = <Color>[
     Color(0xffb5a0ff), Color(0xff6faaff), Color(0xff61d8b8),
     Color(0xffe7d77f), Color(0xffff887e), Color(0xffc391f5),
@@ -24,19 +25,19 @@ class LainDesign {
       scaffoldBackgroundColor: ink);
     final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(20));
     return base.copyWith(
-      appBarTheme: const AppBarTheme(backgroundColor: ink, elevation: 0,
+      appBarTheme: const AppBarTheme(backgroundColor: Color(0xff252950), elevation: 0,
         surfaceTintColor: Colors.transparent, titleSpacing: 20,
         titleTextStyle: TextStyle(color: Color(0xfff6f3ff), fontSize: 22,
           fontWeight: FontWeight.w700, letterSpacing: 1.2)),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: const Color(0xff242138),
-        indicatorColor: const Color(0xff493d75), elevation: 0,
-        height: 72, labelTextStyle: WidgetStateProperty.all(
+        backgroundColor: Colors.transparent,
+        indicatorColor: const Color(0x55d1c5ff), elevation: 0,
+        height: 60, labelTextStyle: WidgetStateProperty.all(
           const TextStyle(fontSize: 11, fontWeight: FontWeight.w500))),
       cardTheme: CardThemeData(color: glass, elevation: 0,
         margin: const EdgeInsets.symmetric(vertical: 5), shape: shape),
       listTileTheme: const ListTileThemeData(
-        contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+        contentPadding: EdgeInsets.symmetric(horizontal: 10, vertical: 0),
         iconColor: violet, shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(17)))),
       inputDecorationTheme: InputDecorationTheme(
@@ -75,11 +76,11 @@ class LainBackdrop extends StatelessWidget {
     curve: Curves.easeOutCubic,
     decoration: BoxDecoration(gradient: RadialGradient(
       center: const Alignment(-.85,-.95), radius: 1.5,
-      colors: [accent == null ? const Color(0xff423360) :
-        Color.lerp(LainDesign.ink, accent, .40)!,
-        accent == null ? const Color(0xff222a49) :
-        Color.lerp(LainDesign.ink, accent, .19)!, LainDesign.ink],
-      stops: const [0,.45,1])),
+      colors: [accent == null ? const Color(0xff7878b9) :
+        Color.lerp(LainDesign.ink, accent, .55)!,
+        accent == null ? const Color(0xff344d90) :
+        Color.lerp(LainDesign.ink, accent, .28)!, LainDesign.ink],
+      stops: const [0,.50,1])),
     child: child,
   );
 }
@@ -240,4 +241,77 @@ Route<void> lainPlayerRoute(BuildContext context, Widget page) {
       ));
     },
   );
+}
+
+
+/// Compact frosted surface for navigation and the persistent player only.
+/// The blur is bounded to this clipped region, never the whole screen.
+class FrostedDock extends StatelessWidget {
+  final Widget child;
+  const FrostedDock({super.key, required this.child});
+  @override Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(26),
+    child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+      child: DecoratedBox(decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: const Color(0x50e4e6ff)),
+        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+          colors: [Color(0x70a7b3ed),Color(0x406d72a8)])),
+        child: child,
+      )));
+}
+
+/// Graphic identity for the Wave cover, painted at native resolution.
+/// Not a stock cover or a replacement for existing album artwork.
+class AuroraDisc extends StatelessWidget {
+  final int variant;
+  const AuroraDisc({super.key,this.variant=0});
+  @override Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(painter: _AuroraDiscPainter(variant)));
+}
+class _AuroraDiscPainter extends CustomPainter {
+  final int variant;
+  const _AuroraDiscPainter(this.variant);
+  @override void paint(Canvas canvas, Size size) {
+    final c=size.center(Offset.zero), r=size.shortestSide*.46;
+    final rect=Rect.fromCircle(center:c,radius:r);
+    final palettes=<List<Color>>[
+      const [Color(0xff7264ee),Color(0xfff0a2dd),Color(0xfff9d1a4),Color(0xff8de2ef),Color(0xff2e3984),Color(0xff7264ee)],
+      const [Color(0xff4b8aff),Color(0xff9af5d5),Color(0xffe2e8a4),Color(0xff4653a9),Color(0xffdd94f0),Color(0xff4b8aff)],
+      const [Color(0xfffd97ba),Color(0xfff6d4a0),Color(0xff7655ce),Color(0xff354b9f),Color(0xfffd97ba)],
+    ];
+    final colors=palettes[variant.abs()%palettes.length];
+    canvas.drawCircle(c,r,Paint()..shader=SweepGradient(colors:colors,
+      transform:GradientRotation(variant*.75)).createShader(rect));
+    canvas.drawCircle(c,r,Paint()..shader=RadialGradient(colors:[
+      const Color(0xff22244c),Colors.transparent,const Color(0x44060930)
+    ],stops:const [0,.48,1]).createShader(rect));
+    final line=Paint()..style=PaintingStyle.stroke..strokeWidth=.7..color=const Color(0x65ffffff);
+    for(final f in const [.98,.90,.82,.62,.48]) {
+      canvas.drawCircle(c,r*f,line);
+    }
+    canvas.drawCircle(c,r*.27,Paint()..color=const Color(0xff25274f));
+    canvas.drawCircle(c,r*.27,line);
+    canvas.drawCircle(c,r*.055,Paint()..color=const Color(0xffe1dbff));
+  }
+  @override bool shouldRepaint(covariant _AuroraDiscPainter oldDelegate)=>oldDelegate.variant!=variant;
+}
+
+class MusicShortcut extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color tint;
+  final VoidCallback onTap;
+  const MusicShortcut({super.key,required this.icon,required this.label,required this.tint,required this.onTap});
+  @override Widget build(BuildContext context)=>Expanded(child:InkWell(
+    borderRadius:BorderRadius.circular(16),onTap:onTap,
+    child:Column(mainAxisSize:MainAxisSize.min,children:[
+      Container(width:52,height:52,decoration:BoxDecoration(shape:BoxShape.circle,
+        gradient:LinearGradient(colors:[tint.withValues(alpha:.58),tint.withValues(alpha:.15)]),
+        border:Border.all(color:tint.withValues(alpha:.65))),
+        child:Icon(icon,color:Colors.white,size:24)),
+      const SizedBox(height:7),
+      Text(label,textAlign:TextAlign.center,maxLines:2,overflow:TextOverflow.ellipsis,
+        style:const TextStyle(fontSize:11,fontWeight:FontWeight.w500)),
+    ])));
 }

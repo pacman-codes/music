@@ -167,7 +167,8 @@ class TrackArtwork extends StatefulWidget {
   final List<String> urls;
   final bool online;
   final double size;
-  const TrackArtwork({super.key,required this.urls,required this.online,this.size=48});
+  final String identity;
+  const TrackArtwork({super.key,required this.urls,required this.online,this.size=48,this.identity=''});
   @override State<TrackArtwork> createState()=>_TrackArtworkState();
 }
 
@@ -184,12 +185,16 @@ class _TrackArtworkState extends State<TrackArtwork>{
   void _load(){
     _future=widget.urls.isEmpty?null:_loader.load(widget.urls,online:widget.online);
   }
-  Widget fallback()=>DecoratedBox(decoration:const BoxDecoration(
-    gradient:LinearGradient(colors:[Color(0xff3d285f),Color(0xff171421)])),
-    child:Stack(alignment:Alignment.center,children:[
-      const Positioned.fill(child:Opacity(opacity:.55,child:CustomPaint(painter:SpectrumRings()))),
-      Icon(widget.online?Icons.cloud_circle:Icons.album_rounded,size:widget.size*.30,color:const Color(0xffc7b4ff)),
-    ]));
+  Widget fallback(){
+    final seed=(widget.identity.isEmpty?widget.urls.join('|'):widget.identity).codeUnits.fold<int>(0,(a,b)=>(a*31+b)&0x7fffffff);
+    final hue=(seed%360).toDouble();
+    return DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(
+      begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[
+        HSVColor.fromAHSV(1,hue,.48,.68).toColor(),
+        HSVColor.fromAHSV(1,(hue+55)%360,.65,.27).toColor(),
+      ])),child:Center(child:Icon(widget.online?Icons.cloud_outlined:Icons.music_note_rounded,
+        size:widget.size*.35,color:const Color(0xffefebff))));
+  }
   @override Widget build(BuildContext context)=>ClipRRect(
     borderRadius:BorderRadius.circular(widget.size>100?24:8),
     child:SizedBox(width:widget.size,height:widget.size,child:FutureBuilder<Uint8List?>(

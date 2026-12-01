@@ -28,16 +28,16 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
-      - run: flutter build apk --release --build-name 0.2.2 --build-number 4
+      - run: flutter build apk --release --build-name 0.2.3 --build-number 5
       - name: Prepare candidate for owner-local signing
         run: |
           set -euo pipefail
           mkdir -p build/candidate
           cp build/app/outputs/flutter-apk/app-release.apk build/candidate/LAIN-candidate.apk
           sha256sum build/candidate/LAIN-candidate.apk
-          printf 'LAIN 0.2.2 (4)\nCommit: %s\nCandidate only. Verify and sign with your permanent key before installation or publication.\n' "$GITHUB_SHA" > build/candidate/README.txt
+          printf 'LAIN 0.2.3 (5)\nCommit: %s\nCandidate only. Verify and sign with your permanent key before installation or publication.\n' "$GITHUB_SHA" > build/candidate/README.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: LAIN-0.2.2-candidate-NOT-FOR-INSTALLATION
+          name: LAIN-0.2.3-candidate-NOT-FOR-INSTALLATION
           path: mobile/build/candidate/
           if-no-files-found: error

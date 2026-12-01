@@ -244,7 +244,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
   Widget trackRow(Track t,List<Track> rows){
     final ready=rows.where((x)=>x.playable).toList();
     return ListTile(
-      leading:TrackArtwork(urls:t.artwork,online:false,size:48),
+      leading:TrackArtwork(urls:t.artwork,online:false,size:48,identity:t.title+t.artist),
       title:Text(t.title,maxLines:1,overflow:TextOverflow.ellipsis),
       subtitle:Text('${t.artist}${t.rating!=null?' · ${t.rating}/10':''}${t.playable?'':' · нет аудио'}',maxLines:1,overflow:TextOverflow.ellipsis),
       onTap:t.playable?()=>player.start(ready,initial:ready.indexWhere((x)=>x.id==t.id)):()=>prepare(t),
@@ -289,27 +289,65 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       if(mounted)await downloadTracks(api.rows(data['results']));
     }catch(e){message(e.toString());}
   }
-  Widget home()=>ListView(padding:const EdgeInsets.all(16),children:[
-    GlassPanel(spectrum:true,padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      const Text('L A I N   /   W A V E',style:TextStyle(color:LainDesign.violet,letterSpacing:2,fontSize:11,fontWeight:FontWeight.w600)),
-      const SizedBox(height:14),Text('Моя волна',style:Theme.of(context).textTheme.headlineLarge),
-      const SizedBox(height:6),const Text('Знакомые треки и новые находки.',style:TextStyle(color:LainDesign.muted)),
-      const SizedBox(height:16),
-      DropdownButton<String>(value:mode,isExpanded:true,items:const [
-        DropdownMenuItem(value:'balanced',child:Text('Сбалансированная')),
-        DropdownMenuItem(value:'discover',child:Text('Открытия')),
-        DropdownMenuItem(value:'favorites',child:Text('Избранное')),
-      ],onChanged:(v)=>setState(()=>mode=v!)),
-      const SizedBox(height:8),
-      FilledButton.icon(onPressed:player.busy?null:()=>player.startWave(mode),icon:const Icon(Icons.play_arrow),label:const Text('Слушать')),
-    ])),
+  Widget home()=>ListView(padding:const EdgeInsets.fromLTRB(18,8,18,16),children:[
+    const Text('Твоя музыка',style:TextStyle(fontSize:28,fontWeight:FontWeight.w700,letterSpacing:-.8)),
+    const SizedBox(height:5),
+    const Text('Найди своё звучание',style:TextStyle(color:LainDesign.muted)),
+    const SizedBox(height:16),
+    InkWell(borderRadius:BorderRadius.circular(20),onTap:()=>chooseTab(1),
+      child:GlassPanel(padding:const EdgeInsets.symmetric(horizontal:14,vertical:12),child:Row(children:[
+        const Icon(Icons.search_rounded),const SizedBox(width:10),
+        const Expanded(child:Text('Треки, альбомы, исполнители',style:TextStyle(color:LainDesign.muted))),
+        const Icon(Icons.arrow_forward_rounded,size:19),
+      ]))),
     const SizedBox(height:18),
-    Text('Твоя музыка',style:Theme.of(context).textTheme.titleLarge),
-    const SizedBox(height:8),
-    GlassPanel(padding:EdgeInsets.zero,child:ListTile(leading:const Icon(Icons.headphones),title:const Text('Онлайн-открытия'),subtitle:const Text('Audius · онлайн-волна и смешанная подборка'),trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:player))))),
-    const SizedBox(height:8),
-    GlassPanel(padding:EdgeInsets.zero,child:ListTile(leading:const Icon(Icons.download_done),title:const Text('Скачанная музыка'),subtitle:Text('${player.cache?.downloads.length??0} треков'),trailing:const Icon(Icons.chevron_right),onTap:showOffline)),
+    Container(decoration:BoxDecoration(borderRadius:BorderRadius.circular(25),
+      border:Border.all(color:const Color(0x70e2dcff)),
+      gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
+        colors:[Color(0xff6e58ad),Color(0xff3d60a2),Color(0xff292f62)])),
+      child:ClipRRect(borderRadius:BorderRadius.circular(24),child:Stack(children:[
+        const Positioned(right:-38,top:2,bottom:2,width:220,child:IgnorePointer(child:AuroraDisc())),
+        Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('ТВОЯ ПОДБОРКА',style:TextStyle(fontSize:10,letterSpacing:1.6,fontWeight:FontWeight.w600)),
+          const SizedBox(height:9),
+          const Text('Моя\nволна',style:TextStyle(fontSize:34,height:1.05,fontWeight:FontWeight.w800,letterSpacing:-1)),
+          const SizedBox(height:12),
+          FilledButton.icon(onPressed:player.busy?null:()=>player.startWave(mode),
+            icon:const Icon(Icons.play_arrow_rounded),label:const Text('Слушать')),
+        ])),
+      ]))),
+    const SizedBox(height:12),
+    SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+      for(final entry in const {'balanced':'Баланс','discover':'Открытия','favorites':'Избранное'}.entries)
+        Padding(padding:const EdgeInsets.only(right:8),child:ChoiceChip(label:Text(entry.value),
+          selected:mode==entry.key,onSelected:(_)=>setState(()=>mode=entry.key),showCheckmark:false)),
+    ])),
     const SizedBox(height:20),
+    Text('Быстрый доступ',style:Theme.of(context).textTheme.titleLarge),
+    const SizedBox(height:12),
+    Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      MusicShortcut(icon:Icons.headphones_rounded,label:'Audius',tint:const Color(0xffbfa2ff),
+        onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:player)))),
+      MusicShortcut(icon:Icons.download_rounded,label:'Офлайн',tint:const Color(0xff74c8ed),onTap:showOffline),
+      MusicShortcut(icon:Icons.library_music_rounded,label:'Коллекция',tint:const Color(0xfff0a1d0),onTap:()=>chooseTab(1)),
+      MusicShortcut(icon:Icons.queue_music_rounded,label:'Плейлисты',tint:const Color(0xff9cb7fd),onTap:()=>chooseTab(2)),
+    ]),
+    const SizedBox(height:22),
+    if(library.isNotEmpty)...[
+      Row(children:[Expanded(child:Text('Из коллекции',style:Theme.of(context).textTheme.titleLarge)),
+        TextButton(onPressed:()=>chooseTab(1),child:const Text('Все'))]),
+      SizedBox(height:138,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:library.length.clamp(0,8).toInt(),
+        separatorBuilder:(_,__)=>const SizedBox(width:12),itemBuilder:(_,i){
+          final t=library[i];final ready=library.where((x)=>x.playable).toList();
+          return InkWell(onTap:t.playable?()=>player.start(ready,initial:ready.indexWhere((x)=>x.id==t.id)):()=>prepare(t),
+            child:SizedBox(width:96,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              TrackArtwork(urls:t.artwork,online:false,size:96,identity:t.title+t.artist),
+              const SizedBox(height:5),Text(t.title,maxLines:1,overflow:TextOverflow.ellipsis),
+              Text(t.artist,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:LainDesign.muted)),
+            ])));
+        })),
+      const SizedBox(height:12),
+    ],
     if(player.preparing.isNotEmpty)ListTile(leading:const Icon(Icons.cloud_download),title:Text('Сервер готовит: ${player.preparing.length}')),
     Text('Очередь',style:Theme.of(context).textTheme.titleLarge),
     if(player.tracks.isEmpty&&!player.audiusMode&&!player.mixedMode)const ListTile(title:Text('Пока пусто')),
@@ -327,7 +365,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
         subtitle:Text(player.tracks[i].artist),onTap:()=>player.skipToQueueItem(i),trailing:IconButton(icon:const Icon(Icons.more_horiz),onPressed:()=>feedback(player.tracks[i]))),
   ]);
   Widget collection()=>Column(children:[
-    Padding(padding:const EdgeInsets.fromLTRB(16,12,16,0),child:Align(alignment:Alignment.centerLeft,child:LainSection(eyebrow:'L I B R A R Y',title:'Твоя коллекция',subtitle:'Поиск по музыкальной медиатеке'))),
+    Padding(padding:const EdgeInsets.fromLTRB(18,8,18,0),child:Align(alignment:Alignment.centerLeft,child:Text('Твоя коллекция',style:Theme.of(context).textTheme.headlineMedium))),
     Padding(padding:const EdgeInsets.all(12),child:TextField(controller:search,textInputAction:TextInputAction.search,onSubmitted:(_)=>loadLibrary(),
       decoration:InputDecoration(prefixIcon:const Icon(Icons.search),hintText:'Песня или исполнитель',suffixIcon:IconButton(icon:const Icon(Icons.arrow_forward),onPressed:()=>loadLibrary())))),
     Expanded(child:RefreshIndicator(onRefresh:loadLibrary,child:ListView(padding:const EdgeInsets.symmetric(horizontal:8),physics:const AlwaysScrollableScrollPhysics(),children:[
@@ -433,7 +471,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
         OutlinedButton.icon(onPressed:downloadPlaylist,icon:const Icon(Icons.download),label:const Text('Скачать доступные')),
         if(isCustomPlaylist)...[TextButton(onPressed:renamePlaylist,child:const Text('Переименовать')),TextButton(onPressed:deletePlaylist,child:const Text('Удалить'))],
       ]),
-      for(final t in playlistTracks)ListTile(leading:TrackArtwork(urls:t.artwork,online:false,size:48),title:Text(t.title),subtitle:Text(t.artist),onTap:t.playable?()=>playFullPlaylist(from:t.id):()=>prepare(t),trailing:IconButton(icon:const Icon(Icons.more_horiz),onPressed:()=>feedback(t))),
+      for(final t in playlistTracks)ListTile(leading:TrackArtwork(urls:t.artwork,online:false,size:48,identity:t.title+t.artist),title:Text(t.title),subtitle:Text(t.artist),onTap:t.playable?()=>playFullPlaylist(from:t.id):()=>prepare(t),trailing:IconButton(icon:const Icon(Icons.more_horiz),onPressed:()=>feedback(t))),
       Row(mainAxisAlignment:MainAxisAlignment.center,children:[
         IconButton(onPressed:playlistPage>0?()=>openPlaylist(playlistId!,playlistName!,playlistPage-1):null,icon:const Icon(Icons.chevron_left)),
         Text('${playlistPage+1} / $playlistPages'),
@@ -493,12 +531,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
     final t=player.current;
     final online=player.audiusCurrent;
     if(t==null&&online==null)return const SizedBox.shrink();
-    return Padding(padding:const EdgeInsets.fromLTRB(10,4,10,8),child:GlassPanel(padding:const EdgeInsets.fromLTRB(8,4,8,2),child:Column(mainAxisSize:MainAxisSize.min,children:[
+    return Padding(padding:const EdgeInsets.fromLTRB(12,4,12,5),child:FrostedDock(child:Column(mainAxisSize:MainAxisSize.min,children:[
       Row(children:[
         Expanded(child:LainSwipeSurface(onUp:showNowPlaying,child:ListTile(
           dense:true,contentPadding:const EdgeInsets.symmetric(horizontal:4),
           minLeadingWidth:42,horizontalTitleGap:8,
-          leading:TrackArtwork(urls:t?.artwork??online!.thumbnail,online:online!=null,size:42),
+          leading:TrackArtwork(urls:t?.artwork??online!.thumbnail,online:online!=null,size:42,identity:t?.title??online!.title),
           title:Text(t?.title??online!.title,maxLines:1,overflow:TextOverflow.ellipsis),
           subtitle:Text(t?.artist??(online!.artist+' · Audius'),maxLines:1,overflow:TextOverflow.ellipsis),
           onTap:showNowPlaying))),
@@ -509,11 +547,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       StreamBuilder<Duration>(stream:player.engine.positionStream,builder:(context,snapshot){
         final duration=player.engine.duration?.inMilliseconds??0;
         final pos=player.displayedPosition.clamp(0,duration).toDouble();
-        return Row(children:[
-          Text(formatTime(duration==0?player.displayedPosition:pos.toInt()),style:const TextStyle(fontSize:11)),
-          Expanded(child:Slider(value:pos,max:duration>0?duration.toDouble():1,onChanged:duration>0&&!player.busy?(v){}:null,onChangeEnd:duration>0&&!player.busy?(v)=>player.seek(Duration(milliseconds:v.round())):null)),
-          Text(formatTime(duration),style:const TextStyle(fontSize:11)),
-        ]);
+        if(duration<=0)return const SizedBox(height:3);
+        return SizedBox(height:20,child:SliderTheme(data:SliderTheme.of(context).copyWith(
+          trackHeight:2,thumbShape:const RoundSliderThumbShape(enabledThumbRadius:4),
+          overlayShape:const RoundSliderOverlayShape(overlayRadius:10)),
+          child:Slider(value:pos,max:duration.toDouble(),semanticFormatterCallback:(v)=>formatTime(v.round()),
+            onChanged:!player.busy?(v){}:null,onChangeEnd:!player.busy?(v)=>player.seek(Duration(milliseconds:v.round())):null)));
       }),
       if(player.offlineOnly)const Text('Офлайн',style:TextStyle(fontSize:11)),
       if(player.engine.processingState==ProcessingState.loading||player.engine.processingState==ProcessingState.buffering)const LinearProgressIndicator(),
@@ -521,8 +560,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
   }
   String formatTime(int ms){final seconds=ms~/1000;return '${seconds~/60}:${(seconds%60).toString().padLeft(2,'0')}';}
   @override Widget build(BuildContext context)=>ValueListenableBuilder<int>(valueListenable:player.changes,builder:(context,_,child)=>Scaffold(
-    appBar:AppBar(title:Text(const ['L A I N','Музыка','Плейлисты','Открытия','Профиль'][tab]),actions:[IconButton(onPressed:loading||tab==3?null:()=>switch(tab){0=>player.startWave(mode),1=>loadLibrary(),2=>playlistId==null?loadPlaylists():openPlaylist(playlistId!,playlistName!,playlistPage),3=>Future<void>.value(),_=>loadProfile()},icon:const Icon(Icons.refresh))]),
     body:LainBackdrop(child:SafeArea(child:Column(children:[
+      Padding(padding:const EdgeInsets.fromLTRB(18,2,12,0),child:Row(children:[
+        const Expanded(child:Text('LAIN',style:TextStyle(fontSize:22,fontWeight:FontWeight.w800,letterSpacing:3))),
+        IconButton(tooltip:'Обновить',onPressed:loading||tab==3?null:()=>switch(tab){0=>player.startWave(mode),1=>loadLibrary(),2=>playlistId==null?loadPlaylists():openPlaylist(playlistId!,playlistName!,playlistPage),3=>Future<void>.value(),_=>loadProfile()},icon:const Icon(Icons.refresh_rounded)),
+        if(tab!=4)IconButton(tooltip:'Профиль',onPressed:()=>chooseTab(4),icon:const Icon(Icons.person_outline_rounded)),
+      ])),
       if(pendingUpdate?.release!=null&&dismissedUpdate!=pendingUpdate!.release!.code)
         ListTile(dense:true,leading:Icon(pendingUpdate!.compatible?Icons.system_update:Icons.info_outline),
           title:Text(pendingUpdate!.compatible?'Доступна LAIN '+pendingUpdate!.release!.version:'Новая версия требует другой подписи'),
@@ -532,13 +575,13 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       if(error!=null||player.error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(error??player.error!,style:TextStyle(color:Theme.of(context).colorScheme.error))),
       Expanded(child:switch(tab){0=>home(),1=>collection(),2=>playlistsPage(),3=>CatalogPage(api:api,player:player),_=>profile()}),
       playerBar(),
-    ]))),
-    bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:chooseTab,destinations:const [
+      Padding(padding:const EdgeInsets.fromLTRB(12,0,12,6),child:FrostedDock(child:MediaQuery.removePadding(context:context,removeBottom:true,child:NavigationBar(selectedIndex:tab,onDestinationSelected:chooseTab,destinations:const [
       NavigationDestination(icon:Icon(Icons.waves),label:'Волна'),
       NavigationDestination(icon:Icon(Icons.search),label:'Музыка'),
       NavigationDestination(icon:Icon(Icons.library_music),label:'Плейлисты'),
       NavigationDestination(icon:Icon(Icons.explore),label:'Открытия'),
       NavigationDestination(icon:Icon(Icons.person_outline),label:'Профиль'),
-    ]),
+    ])))),
+    ]))),
   ));
 }

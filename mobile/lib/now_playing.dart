@@ -28,7 +28,14 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
   Widget gestureCover(List<String> urls,{required bool online})=>LainSwipeSurface(
     onLeft:(){if(!player.busy)player.skipToNext();},
     onRight:(){if(!player.busy)player.skipToPrevious();},
-    child:SpectrumCover(artwork:(size)=>TrackArtwork(urls:urls,online:online,size:size)),
+    child:LayoutBuilder(builder:(_,constraints){
+      final size=constraints.maxWidth.clamp(48.0,380.0).toDouble();
+      return Center(child:Container(decoration:BoxDecoration(
+        borderRadius:BorderRadius.circular(28),
+        boxShadow:const [BoxShadow(color:Color(0x60534ab5),blurRadius:28,offset:Offset(0,10))]),
+        child:TrackArtwork(urls:urls,online:online,size:size,
+          identity:player.audiusCurrent?.title??player.current?.title??'')));
+    }),
   );
   @override Widget build(BuildContext context)=>ValueListenableBuilder<int>(
     valueListenable:player.changes,builder:(context,_,child){
