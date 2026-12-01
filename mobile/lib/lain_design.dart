@@ -70,7 +70,9 @@ class LainBackdrop extends StatelessWidget {
   final Color? accent;
   const LainBackdrop({super.key, required this.child, this.accent});
   @override
-  Widget build(BuildContext context) => DecoratedBox(
+  Widget build(BuildContext context) => AnimatedContainer(
+    duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 320),
+    curve: Curves.easeOutCubic,
     decoration: BoxDecoration(gradient: RadialGradient(
       center: const Alignment(-.85,-.95), radius: 1.5,
       colors: [accent == null ? const Color(0xff423360) :
@@ -177,5 +179,65 @@ class LainTransportButton extends StatelessWidget {
     style: IconButton.styleFrom(minimumSize: const Size(64,64),
       backgroundColor: LainDesign.violet, foregroundColor: LainDesign.ink),
     iconSize: 32, icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+  );
+}
+
+
+/// Only the designated artwork/header surface handles a gesture. A short
+/// movement, a cancelled gesture, or a busy player cannot change tracks.
+class LainSwipeSurface extends StatefulWidget {
+  final Widget child;
+  final VoidCallback? onLeft, onRight, onUp, onDown, onTap;
+  const LainSwipeSurface({super.key, required this.child, this.onLeft,
+    this.onRight, this.onUp, this.onDown, this.onTap});
+  @override
+  State<LainSwipeSurface> createState() => _LainSwipeSurfaceState();
+}
+class _LainSwipeSurfaceState extends State<LainSwipeSurface> {
+  double _distance = 0;
+  bool get _horizontal => widget.onLeft != null || widget.onRight != null;
+  bool get _vertical => widget.onUp != null || widget.onDown != null;
+  void _start(DragStartDetails details) { _distance = 0; }
+  void _update(DragUpdateDetails details) { _distance += details.primaryDelta ?? 0; }
+  void _finish(DragEndDetails details, VoidCallback? negative, VoidCallback? positive) {
+    final distance = _distance;
+    _distance = 0;
+    if (distance <= -64) {
+      negative?.call();
+    } else if (distance >= 64) {
+      positive?.call();
+    }
+  }
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: widget.onTap,
+    onHorizontalDragStart: _horizontal ? _start : null,
+    onHorizontalDragUpdate: _horizontal ? _update : null,
+    onHorizontalDragEnd: _horizontal ? (d) => _finish(d,widget.onLeft,widget.onRight) : null,
+    onHorizontalDragCancel: _horizontal ? () => _distance = 0 : null,
+    onVerticalDragStart: _vertical ? _start : null,
+    onVerticalDragUpdate: _vertical ? _update : null,
+    onVerticalDragEnd: _vertical ? (d) => _finish(d,widget.onUp,widget.onDown) : null,
+    onVerticalDragCancel: _vertical ? () => _distance = 0 : null,
+    child: widget.child,
+  );
+}
+
+Route<void> lainPlayerRoute(BuildContext context, Widget page) {
+  final reduced = MediaQuery.disableAnimationsOf(context);
+  return PageRouteBuilder<void>(
+    settings: const RouteSettings(name: '/now-playing'),
+    transitionDuration: reduced ? Duration.zero : const Duration(milliseconds: 280),
+    reverseTransitionDuration: reduced ? Duration.zero : const Duration(milliseconds: 220),
+    pageBuilder: (_, animation, secondaryAnimation) => page,
+    transitionsBuilder: (_, animation, secondaryAnimation, child) {
+      if (reduced) return child;
+      final eased = animation.drive(CurveTween(curve: Curves.easeOutCubic));
+      return FadeTransition(opacity: eased, child: SlideTransition(
+        position: eased.drive(Tween(begin: const Offset(0,.12), end: Offset.zero)),
+        child: child,
+      ));
+    },
   );
 }

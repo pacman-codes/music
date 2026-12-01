@@ -25,16 +25,21 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
   int? dragTrack;
   String? dragOnline;
   LainPlayer get player=>widget.player;
+  Widget gestureCover(List<String> urls,{required bool online})=>LainSwipeSurface(
+    onLeft:(){if(!player.busy)player.skipToNext();},
+    onRight:(){if(!player.busy)player.skipToPrevious();},
+    child:SpectrumCover(artwork:(size)=>TrackArtwork(urls:urls,online:online,size:size)),
+  );
   @override Widget build(BuildContext context)=>ValueListenableBuilder<int>(
     valueListenable:player.changes,builder:(context,_,child){
       final online=player.audiusCurrent;
       if(online!=null)return onlinePage(online);
       final track=player.current;
-      return Scaffold(appBar:AppBar(title:const Text('Сейчас играет'),actions:[
+      return Scaffold(appBar:AppBar(leading:IconButton(tooltip:'Свернуть плеер',onPressed:()=>Navigator.maybePop(context),icon:const Icon(Icons.keyboard_arrow_down_rounded)),title:const Text('Сейчас играет'),actions:[
         IconButton(onPressed:track==null?null:()=>widget.feedback(track),icon:const Icon(Icons.more_horiz)),
       ]),body:track==null?const Center(child:Text('Выбери песню')):
       ArtworkBackdrop(urls:track.artwork,online:false,child:ListView(padding:const EdgeInsets.all(20),children:[
-        SpectrumCover(artwork:(size)=>TrackArtwork(urls:track.artwork,online:false,size:size)),
+        gestureCover(track.artwork,online:false),
         const SizedBox(height:20),
         Text(track.title,style:Theme.of(context).textTheme.headlineMedium),
         Text(track.artist,style:Theme.of(context).textTheme.titleMedium?.copyWith(color:LainDesign.muted)),
@@ -58,12 +63,12 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
         }),
         if(player.engine.processingState==ProcessingState.loading||player.engine.processingState==ProcessingState.buffering)
           const LinearProgressIndicator(),
-        Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[
+        Wrap(alignment:WrapAlignment.spaceEvenly,crossAxisAlignment:WrapCrossAlignment.center,children:[
           IconButton(onPressed:player.busy?null:player.toggleRepeat,icon:Icon(player.repeatOne?Icons.repeat_one:Icons.repeat),
             tooltip:'Повтор трека',color:player.repeatOne?Theme.of(context).colorScheme.primary:null),
-          IconButton(onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous,size:36)),
+          IconButton(tooltip:'Предыдущий трек',onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous,size:36)),
           LainTransportButton(playing:player.playbackRequested,onPressed:player.busy?null:player.playbackRequested?player.pause:player.play),
-          IconButton(onPressed:player.busy?null:player.skipToNext,icon:const Icon(Icons.skip_next,size:36)),
+          IconButton(tooltip:'Следующий трек',onPressed:player.busy?null:player.skipToNext,icon:const Icon(Icons.skip_next,size:36)),
           IconButton(onPressed:()=>widget.download([track]),icon:Icon(player.cache?.isPinned(track.id)==true?Icons.download_done:Icons.download),
             tooltip:'Скачать оригинал'),
         ]),
@@ -105,11 +110,11 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
   }
 
   Widget onlinePage(AudiusTrack track)=>Scaffold(
-    appBar:AppBar(title:const Text('Сейчас играет · Audius'),actions:[
+    appBar:AppBar(leading:IconButton(tooltip:'Свернуть плеер',onPressed:()=>Navigator.maybePop(context),icon:const Icon(Icons.keyboard_arrow_down_rounded)),title:const Text('Сейчас играет · Audius'),actions:[
       IconButton(onPressed:()=>onlineFeedback(track),tooltip:'Оценить',icon:const Icon(Icons.more_horiz)),
     ]),
     body:ArtworkBackdrop(urls:track.artwork,online:true,child:ListView(padding:const EdgeInsets.all(20),children:[
-      SpectrumCover(artwork:(size)=>TrackArtwork(urls:track.artwork,online:true,size:size)),
+      gestureCover(track.artwork,online:true),
       const SizedBox(height:20),
       Text(track.title,style:Theme.of(context).textTheme.headlineMedium),
       Text(track.artist,style:Theme.of(context).textTheme.titleMedium?.copyWith(color:LainDesign.muted)),
@@ -132,11 +137,11 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
       }),
       if(player.busy||player.engine.processingState==ProcessingState.loading||player.engine.processingState==ProcessingState.buffering)
         const LinearProgressIndicator(),
-      Row(mainAxisAlignment:MainAxisAlignment.spaceEvenly,children:[
+      Wrap(alignment:WrapAlignment.spaceEvenly,crossAxisAlignment:WrapCrossAlignment.center,children:[
         IconButton(onPressed:player.busy?null:player.toggleRepeat,icon:Icon(player.repeatOne?Icons.repeat_one:Icons.repeat),tooltip:'Повтор трека',color:player.repeatOne?LainDesign.violet:null),
-        IconButton(onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous,size:36)),
+        IconButton(tooltip:'Предыдущий трек',onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous,size:36)),
         LainTransportButton(playing:player.playbackRequested,onPressed:player.busy?null:player.playbackRequested?player.pause:player.play),
-        IconButton(onPressed:player.busy?null:player.skipToNext,icon:const Icon(Icons.skip_next,size:36)),
+        IconButton(tooltip:'Следующий трек',onPressed:player.busy?null:player.skipToNext,icon:const Icon(Icons.skip_next,size:36)),
         IconButton(onPressed:player.busy?null:player.stop,icon:const Icon(Icons.stop),tooltip:'Остановить'),
       ]),
       Row(children:[const Icon(Icons.volume_down),Expanded(child:Slider(value:player.volume,min:0,max:1,onChanged:(v)=>player.setVolume(v))),const Icon(Icons.volume_up)]),

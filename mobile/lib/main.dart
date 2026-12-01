@@ -272,9 +272,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
     if(player.cache==null)return;
     await Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>StoragePage(player:player)));
   }
+  bool _playerPageOpen=false;
   Future<void> showNowPlaying()async{
-    if(!player.hasCurrent)return;
-    await Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>NowPlayingPage(player:player,feedback:feedback,download:downloadTracks)));
+    if(!mounted||!player.hasCurrent||_playerPageOpen)return;
+    _playerPageOpen=true;
+    try{
+      await Navigator.push<void>(context,lainPlayerRoute(context,
+        NowPlayingPage(player:player,feedback:feedback,download:downloadTracks)));
+    }finally{_playerPageOpen=false;}
   }
   Future<void> downloadPlaylist()async{
     final id=playlistId;
@@ -490,10 +495,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
     if(t==null&&online==null)return const SizedBox.shrink();
     return Padding(padding:const EdgeInsets.fromLTRB(10,4,10,8),child:GlassPanel(padding:const EdgeInsets.fromLTRB(8,4,8,2),child:Column(mainAxisSize:MainAxisSize.min,children:[
       Row(children:[
-        Expanded(child:ListTile(dense:true,leading:TrackArtwork(urls:t?.artwork??online!.thumbnail,online:online!=null,size:42),title:Text(t?.title??online!.title,maxLines:1,overflow:TextOverflow.ellipsis),subtitle:Text(t?.artist??(online!.artist+' · Audius')),onTap:showNowPlaying)),
-        IconButton(onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous)),
-        IconButton(onPressed:player.busy?null:player.playbackRequested?player.pause:player.play,icon:Icon(player.playbackRequested?Icons.pause_circle_filled:Icons.play_circle_fill,size:34)),
-        IconButton(onPressed:player.busy?null:player.skipToNext,icon:const Icon(Icons.skip_next)),
+        Expanded(child:LainSwipeSurface(onUp:showNowPlaying,child:ListTile(
+          dense:true,contentPadding:const EdgeInsets.symmetric(horizontal:4),
+          minLeadingWidth:42,horizontalTitleGap:8,
+          leading:TrackArtwork(urls:t?.artwork??online!.thumbnail,online:online!=null,size:42),
+          title:Text(t?.title??online!.title,maxLines:1,overflow:TextOverflow.ellipsis),
+          subtitle:Text(t?.artist??(online!.artist+' · Audius'),maxLines:1,overflow:TextOverflow.ellipsis),
+          onTap:showNowPlaying))),
+        IconButton(tooltip:'Предыдущий трек',onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous)),
+        IconButton(tooltip:player.playbackRequested?'Пауза':'Воспроизвести',onPressed:player.busy?null:player.playbackRequested?player.pause:player.play,icon:Icon(player.playbackRequested?Icons.pause_circle_filled:Icons.play_circle_fill,size:34)),
+        IconButton(tooltip:'Следующий трек',onPressed:player.busy?null:player.skipToNext,icon:const Icon(Icons.skip_next)),
       ]),
       StreamBuilder<Duration>(stream:player.engine.positionStream,builder:(context,snapshot){
         final duration=player.engine.duration?.inMilliseconds??0;
