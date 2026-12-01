@@ -1,4 +1,5 @@
 import 'unified_reactions_page.dart';
+import 'lain_design.dart';
 import 'dart:io';
 import 'android_updates.dart';
 import 'neural_taste_page.dart';
@@ -91,9 +92,7 @@ class _LainAppState extends State<LainApp> {
   @override void dispose(){server.dispose();code.dispose();label.dispose();super.dispose();}
   @override Widget build(BuildContext context)=>MaterialApp(
     title:'LAIN',debugShowCheckedModeBanner:false,
-    theme:ThemeData(useMaterial3:true,brightness:Brightness.dark,
-      colorScheme:ColorScheme.fromSeed(seedColor:const Color(0xffaa98f6),brightness:Brightness.dark),
-      scaffoldBackgroundColor:const Color(0xff111016)),
+    theme:LainDesign.theme(),
     home:loading?const Scaffold(body:Center(child:CircularProgressIndicator())):
       api!=null?Home(api:api!,player:widget.player,onLogout:logout):
       Scaffold(body:SafeArea(child:Center(child:SingleChildScrollView(
@@ -245,7 +244,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
   Widget trackRow(Track t,List<Track> rows){
     final ready=rows.where((x)=>x.playable).toList();
     return ListTile(
-      leading:Icon(t.playable?Icons.music_note_rounded:Icons.cloud_off_outlined),
+      leading:TrackArtwork(urls:t.artwork,online:false,size:48),
       title:Text(t.title,maxLines:1,overflow:TextOverflow.ellipsis),
       subtitle:Text('${t.artist}${t.rating!=null?' · ${t.rating}/10':''}${t.playable?'':' · нет аудио'}',maxLines:1,overflow:TextOverflow.ellipsis),
       onTap:t.playable?()=>player.start(ready,initial:ready.indexWhere((x)=>x.id==t.id)):()=>prepare(t),
@@ -286,10 +285,10 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
     }catch(e){message(e.toString());}
   }
   Widget home()=>ListView(padding:const EdgeInsets.all(16),children:[
-    Card(child:Padding(padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      const Text('ПЕРСОНАЛЬНОЕ РАДИО',style:TextStyle(letterSpacing:2,fontSize:11)),
+    GlassPanel(spectrum:true,padding:const EdgeInsets.all(22),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      const Text('L A I N   /   W A V E',style:TextStyle(color:LainDesign.violet,letterSpacing:2,fontSize:11,fontWeight:FontWeight.w600)),
       const SizedBox(height:14),Text('Моя волна',style:Theme.of(context).textTheme.headlineLarge),
-      const SizedBox(height:6),const Text('Знакомые треки, новые находки и серверная предзагрузка.'),
+      const SizedBox(height:6),const Text('Знакомые треки и новые находки.',style:TextStyle(color:LainDesign.muted)),
       const SizedBox(height:16),
       DropdownButton<String>(value:mode,isExpanded:true,items:const [
         DropdownMenuItem(value:'balanced',child:Text('Сбалансированная')),
@@ -298,9 +297,14 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       ],onChanged:(v)=>setState(()=>mode=v!)),
       const SizedBox(height:8),
       FilledButton.icon(onPressed:player.busy?null:()=>player.startWave(mode),icon:const Icon(Icons.play_arrow),label:const Text('Слушать')),
-    ]))),
-    ListTile(leading:const Icon(Icons.headphones),title:const Text('Онлайн-открытия'),subtitle:const Text('Audius · онлайн-волна и смешанная подборка'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:player)))),
-    ListTile(leading:const Icon(Icons.download_done),title:const Text('Скачанная музыка'),subtitle:Text('${player.cache?.downloads.length??0} треков'),onTap:showOffline),
+    ])),
+    const SizedBox(height:18),
+    Text('Твоя музыка',style:Theme.of(context).textTheme.titleLarge),
+    const SizedBox(height:8),
+    GlassPanel(padding:EdgeInsets.zero,child:ListTile(leading:const Icon(Icons.headphones),title:const Text('Онлайн-открытия'),subtitle:const Text('Audius · онлайн-волна и смешанная подборка'),trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:player))))),
+    const SizedBox(height:8),
+    GlassPanel(padding:EdgeInsets.zero,child:ListTile(leading:const Icon(Icons.download_done),title:const Text('Скачанная музыка'),subtitle:Text('${player.cache?.downloads.length??0} треков'),trailing:const Icon(Icons.chevron_right),onTap:showOffline)),
+    const SizedBox(height:20),
     if(player.preparing.isNotEmpty)ListTile(leading:const Icon(Icons.cloud_download),title:Text('Сервер готовит: ${player.preparing.length}')),
     Text('Очередь',style:Theme.of(context).textTheme.titleLarge),
     if(player.tracks.isEmpty&&!player.audiusMode&&!player.mixedMode)const ListTile(title:Text('Пока пусто')),
@@ -403,13 +407,15 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       )));
     }catch(e){message(e.toString());}
   }
-  Widget playlistsPage()=>ListView(children:[
+  Widget playlistsPage()=>ListView(padding:const EdgeInsets.all(16),children:[
     if(playlistId==null)...[
       ListTile(leading:const Icon(Icons.download_done),title:const Text('Скачанная музыка'),onTap:showOffline),
       ListTile(leading:const Icon(Icons.cloud),title:const Text('Мои оценки'),subtitle:const Text('Медиатека, MusicBrainz и Audius'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>UnifiedReactionsPage(player:player)))),
-      ListTile(leading:const Icon(Icons.add),title:const Text('Создать плейлист'),onTap:createPlaylist),
-      for(final row in playlists)ListTile(leading:const Icon(Icons.queue_music),title:Text(row['name'] as String),
-        subtitle:Text('${row['count']} треков'),onTap:()=>openPlaylist(row['id'] as int,row['name'] as String,0)),
+      const SizedBox(height:8),
+      GlassPanel(padding:EdgeInsets.zero,child:ListTile(leading:const Icon(Icons.add_circle_outline),title:const Text('Создать плейлист'),subtitle:const Text('Собери свою коллекцию'),onTap:createPlaylist)),
+      const SizedBox(height:16),
+      for(final row in playlists)Padding(padding:const EdgeInsets.only(bottom:8),child:GlassPanel(padding:EdgeInsets.zero,child:ListTile(leading:const Icon(Icons.queue_music),title:Text(row['name'] as String),
+        subtitle:Text('${row['count']} треков'),trailing:const Icon(Icons.chevron_right),onTap:()=>openPlaylist(row['id'] as int,row['name'] as String,0)))),
       if(playlists.isEmpty)const ListTile(title:Text('Нет плейлистов')),
       const Divider(),const Padding(padding:EdgeInsets.all(12),child:Text('Умные плейлисты')),
       for(final row in smart)ListTile(leading:const Icon(Icons.auto_awesome),title:Text(row['title'] as String),subtitle:Text('${row['available_count']} готовых / ${row['count']}'),onTap:()=>openSmart(Map<String,dynamic>.from(row as Map))),
@@ -421,7 +427,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
         OutlinedButton.icon(onPressed:downloadPlaylist,icon:const Icon(Icons.download),label:const Text('Скачать доступные')),
         if(isCustomPlaylist)...[TextButton(onPressed:renamePlaylist,child:const Text('Переименовать')),TextButton(onPressed:deletePlaylist,child:const Text('Удалить'))],
       ]),
-      for(final t in playlistTracks)ListTile(leading:Icon(t.playable?Icons.music_note:Icons.cloud_off),title:Text(t.title),subtitle:Text(t.artist),onTap:t.playable?()=>playFullPlaylist(from:t.id):()=>prepare(t),trailing:IconButton(icon:const Icon(Icons.more_horiz),onPressed:()=>feedback(t))),
+      for(final t in playlistTracks)ListTile(leading:TrackArtwork(urls:t.artwork,online:false,size:48),title:Text(t.title),subtitle:Text(t.artist),onTap:t.playable?()=>playFullPlaylist(from:t.id):()=>prepare(t),trailing:IconButton(icon:const Icon(Icons.more_horiz),onPressed:()=>feedback(t))),
       Row(mainAxisAlignment:MainAxisAlignment.center,children:[
         IconButton(onPressed:playlistPage>0?()=>openPlaylist(playlistId!,playlistName!,playlistPage-1):null,icon:const Icon(Icons.chevron_left)),
         Text('${playlistPage+1} / $playlistPages'),
@@ -472,7 +478,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
     final t=player.current;
     final online=player.audiusCurrent;
     if(t==null&&online==null)return const SizedBox.shrink();
-    return Material(color:const Color(0xff29243a),child:Padding(padding:const EdgeInsets.all(8),child:Column(mainAxisSize:MainAxisSize.min,children:[
+    return Padding(padding:const EdgeInsets.fromLTRB(10,4,10,8),child:GlassPanel(padding:const EdgeInsets.fromLTRB(8,4,8,2),child:Column(mainAxisSize:MainAxisSize.min,children:[
       Row(children:[
         Expanded(child:ListTile(dense:true,leading:TrackArtwork(urls:t?.artwork??online!.thumbnail,online:online!=null,size:42),title:Text(t?.title??online!.title,maxLines:1,overflow:TextOverflow.ellipsis),subtitle:Text(t?.artist??(online!.artist+' · Audius')),onTap:showNowPlaying)),
         IconButton(onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous)),
@@ -494,8 +500,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
   }
   String formatTime(int ms){final seconds=ms~/1000;return '${seconds~/60}:${(seconds%60).toString().padLeft(2,'0')}';}
   @override Widget build(BuildContext context)=>ValueListenableBuilder<int>(valueListenable:player.changes,builder:(context,_,child)=>Scaffold(
-    appBar:AppBar(title:const Text('L A I N'),actions:[IconButton(onPressed:loading||tab==3?null:()=>switch(tab){0=>player.startWave(mode),1=>loadLibrary(),2=>playlistId==null?loadPlaylists():openPlaylist(playlistId!,playlistName!,playlistPage),3=>Future<void>.value(),_=>loadProfile()},icon:const Icon(Icons.refresh))]),
-    body:SafeArea(child:Column(children:[
+    appBar:AppBar(title:Text(const ['L A I N','Музыка','Плейлисты','Открытия','Профиль'][tab]),actions:[IconButton(onPressed:loading||tab==3?null:()=>switch(tab){0=>player.startWave(mode),1=>loadLibrary(),2=>playlistId==null?loadPlaylists():openPlaylist(playlistId!,playlistName!,playlistPage),3=>Future<void>.value(),_=>loadProfile()},icon:const Icon(Icons.refresh))]),
+    body:LainBackdrop(child:SafeArea(child:Column(children:[
       if(pendingUpdate?.release!=null&&dismissedUpdate!=pendingUpdate!.release!.code)
         ListTile(dense:true,leading:Icon(pendingUpdate!.compatible?Icons.system_update:Icons.info_outline),
           title:Text(pendingUpdate!.compatible?'Доступна LAIN '+pendingUpdate!.release!.version:'Новая версия требует другой подписи'),
@@ -505,7 +511,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       if(error!=null||player.error!=null)Padding(padding:const EdgeInsets.all(8),child:Text(error??player.error!,style:TextStyle(color:Theme.of(context).colorScheme.error))),
       Expanded(child:switch(tab){0=>home(),1=>collection(),2=>playlistsPage(),3=>CatalogPage(api:api,player:player),_=>profile()}),
       playerBar(),
-    ])),
+    ]))),
     bottomNavigationBar:NavigationBar(selectedIndex:tab,onDestinationSelected:chooseTab,destinations:const [
       NavigationDestination(icon:Icon(Icons.waves),label:'Волна'),
       NavigationDestination(icon:Icon(Icons.search),label:'Музыка'),
