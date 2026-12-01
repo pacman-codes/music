@@ -142,18 +142,25 @@ class ArtworkBackdrop extends StatefulWidget {
   @override State<ArtworkBackdrop> createState() => _ArtworkBackdropState();
 }
 class _ArtworkBackdropState extends State<ArtworkBackdrop> {
-  late Future<Color?> _accent;
-  void _load() { _accent = _coverAccent(widget.urls, widget.online); }
+  Color? _accent;
+  int _generation = 0;
+  void _load() {
+    final generation = ++_generation;
+    unawaited(_resolve(generation));
+  }
+  Future<void> _resolve(int generation) async {
+    final color = await _coverAccent(widget.urls, widget.online);
+    if (!mounted || generation != _generation || color == _accent) return;
+    setState(() => _accent = color);
+  }
   @override void initState() { super.initState(); _load(); }
   @override void didUpdateWidget(covariant ArtworkBackdrop oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.online != widget.online || oldWidget.urls.join('|') != widget.urls.join('|')) _load();
   }
-  @override Widget build(BuildContext context) => FutureBuilder<Color?>(
-    key: ValueKey((widget.online?'online:':'local:')+widget.urls.join('|')),
-    future: _accent,
-    builder: (_, snapshot) => LainBackdrop(accent: snapshot.data, child: widget.child),
-  );
+  // Keep the backdrop and scrollable child mounted across cover changes.
+  // AnimatedContainer interpolates the last tint into the next tint.
+  @override Widget build(BuildContext context) => LainBackdrop(accent: _accent, child: widget.child);
 }
 
 class TrackArtwork extends StatefulWidget {
