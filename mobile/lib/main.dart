@@ -301,8 +301,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
     if(selected!=null&&mounted)setState(()=>mode=selected);
   }
   Widget home()=>ListView(padding:const EdgeInsets.fromLTRB(18,8,18,16),children:[
-    const Text('Твоя музыка',style:TextStyle(fontSize:28,fontWeight:FontWeight.w700,letterSpacing:-.8)),
-    const SizedBox(height:10),
+    const Text('ТВОЯ МУЗЫКА  /  LAIN',style:TextStyle(fontSize:11,fontWeight:FontWeight.w700,
+      letterSpacing:2.2,color:Color(0xfff4eaff))),
+    const SizedBox(height:12),
     Row(children:[
       Expanded(child:InkWell(borderRadius:BorderRadius.circular(16),onTap:()=>chooseTab(3),
         child:GlassPanel(padding:const EdgeInsets.symmetric(horizontal:12,vertical:11),child:Row(children:[
@@ -318,7 +319,19 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       border:Border.all(color:const Color(0x88f3e7ff)),
       boxShadow:const [BoxShadow(color:Color(0x30323880),blurRadius:18,offset:Offset(0,8))]),
       child:ClipRRect(borderRadius:BorderRadius.circular(23),child:Stack(children:[
-        const Positioned.fill(child:RepaintBoundary(child:CustomPaint(painter:WaveLandscape()))),
+        Positioned.fill(child:RepaintBoundary(child:library.isEmpty
+          ?const CustomPaint(painter:WaveLandscape())
+          :LayoutBuilder(builder:(context,constraints){
+            final side=constraints.maxWidth;
+            final track=library.first;
+            return ClipRect(child:FittedBox(fit:BoxFit.cover,child:SizedBox.square(
+              dimension:side,child:TrackArtwork(urls:track.artwork,online:false,size:side,
+                identity:track.title+track.artist,api:api,trackId:track.id))));
+          })),
+        const Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
+          gradient:LinearGradient(begin:Alignment.centerLeft,end:Alignment.centerRight,
+            colors:[Color(0xd91b1735),Color(0x771b1735),Color(0x101b1735)],
+            stops:[0,.55,1]))))),
         Padding(padding:const EdgeInsets.fromLTRB(17,15,12,15),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           const Text('Твоя подборка',style:TextStyle(fontSize:12,color:Colors.white70)),
           const SizedBox(height:7),
@@ -349,9 +362,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
     if(library.isNotEmpty)...[
       Row(children:[Expanded(child:Text('Из коллекции',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontSize:17))),
         TextButton(onPressed:()=>chooseTab(1),child:const Text('Все'))]),
-      for(final track in library.take(3)) Padding(padding:const EdgeInsets.only(bottom:7),
-        child:GlassPanel(padding:EdgeInsets.zero,child:ListTile(
-          dense:true,minLeadingWidth:42,horizontalTitleGap:9,
+      for(final track in library.take(3)) Padding(padding:const EdgeInsets.only(bottom:4),
+        child:ListTile(
+          dense:true,minLeadingWidth:48,horizontalTitleGap:11,
           leading:TrackArtwork(urls:track.artwork,online:false,size:44,identity:track.title+track.artist,api:api,trackId:track.id),
           title:Text(track.title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600)),
           subtitle:Text(track.artist,maxLines:1,overflow:TextOverflow.ellipsis),
@@ -359,7 +372,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
           onTap:track.playable?(){
             final ready=library.where((x)=>x.playable).toList();
             player.start(ready,initial:ready.indexWhere((x)=>x.id==track.id));
-          }:()=>prepare(track)))),
+          }:()=>prepare(track))),
       const SizedBox(height:12),
     ],
     if(player.preparing.isNotEmpty)ListTile(leading:const Icon(Icons.cloud_download),title:Text('Сервер готовит: ${player.preparing.length}')),

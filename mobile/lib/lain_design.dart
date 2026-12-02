@@ -59,8 +59,8 @@ class LainDesign {
       outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(
         shape: shape, side: const BorderSide(color: edge))),
       sliderTheme: base.sliderTheme.copyWith(trackHeight: 3,
-        activeTrackColor:const Color(0xfff1d8ff),inactiveTrackColor:const Color(0x45c6d0f9),
-        thumbColor:const Color(0xffe5a5f3),overlayColor:const Color(0x24f2c5ff),
+        activeTrackColor:const Color(0xffffd5ef),inactiveTrackColor:const Color(0x48f5eaff),
+        thumbColor:const Color(0xffffb9e8),overlayColor:const Color(0x28fbd2ff),
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6)),
       dividerTheme: const DividerThemeData(color: edge, space: 24),
       bottomSheetTheme: const BottomSheetThemeData(
@@ -86,24 +86,24 @@ class LainBackdrop extends StatelessWidget {
     curve: Curves.easeOutCubic,
     decoration: BoxDecoration(gradient: LinearGradient(
       begin:Alignment.topLeft,end:Alignment.bottomRight,
-      colors: [accent == null ? const Color(0xff8885c9) :
-        Color.lerp(const Color(0xff7773a9), accent, .42)!,
-        accent == null ? const Color(0xff2e4e93) :
-        Color.lerp(const Color(0xff252c60), accent, .45)!, const Color(0xff6564ac)],
+      colors: [accent == null ? const Color(0xffb7a9e7) :
+        Color.lerp(const Color(0xff9f91ce), accent, .28)!,
+        accent == null ? const Color(0xff7282c5) :
+        Color.lerp(const Color(0xff33385f), accent, .25)!, const Color(0xffbd9bd9)],
       stops: const [0,.55,1])),
     child: Stack(fit:StackFit.passthrough,children:[
       const Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
-        gradient:RadialGradient(center:Alignment(.95,-.91),radius:.68,
-          colors:[Color(0xb3243d87),Color(0x00243d87)]))))),
+        gradient:RadialGradient(center:Alignment(.96,-.95),radius:.8,
+          colors:[Color(0x8b789de0),Color(0x00789de0)]))))),
       const Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
-        gradient:RadialGradient(center:Alignment(-.98,-.97),radius:.94,
-          colors:[Color(0x9fe5c6ff),Color(0x00e5c6ff)]))))),
+        gradient:RadialGradient(center:Alignment(-.98,-.98),radius:1.05,
+          colors:[Color(0x9ff4d9ff),Color(0x00f4d9ff)]))))),
       const Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
-        gradient:RadialGradient(center:Alignment(-.88,.45),radius:.72,
-          colors:[Color(0x53263f8f),Color(0x00263f8f)]))))),
+        gradient:RadialGradient(center:Alignment(-.88,.45),radius:.78,
+          colors:[Color(0x50a7a5ed),Color(0x00a7a5ed)]))))),
       const Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
-        gradient:RadialGradient(center:Alignment(1,.99),radius:.96,
-          colors:[Color(0xbac7b2ff),Color(0x00c7b2ff)]))))),
+        gradient:RadialGradient(center:Alignment(1,.99),radius:1.02,
+          colors:[Color(0xb8edc1e9),Color(0x00edc1e9)]))))),
       child,
     ]),
   );
@@ -120,7 +120,7 @@ class GlassPanel extends StatelessWidget {
     decoration: BoxDecoration(borderRadius: BorderRadius.circular(18),
       gradient: const LinearGradient(begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0x40e9e9ff), Color(0x12d1d8ff),Color(0x30b9bbff)],
+        colors: [Color(0x43f9f4ff), Color(0x18e9e4ff),Color(0x34d9c9f5)],
         stops:[0,.48,1])),
     foregroundDecoration:BoxDecoration(borderRadius:BorderRadius.circular(18),
       border:Border.all(color:const Color(0x35f4f2ff))),
@@ -288,7 +288,7 @@ class FrostedDock extends StatelessWidget {
         child:DecoratedBox(decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(26),
           gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-            colors: [Color(0x54f1edff),Color(0x283f5799),Color(0x45d3c8ff)],
+            colors: [Color(0x58fbf5ff),Color(0x24d4d2f3),Color(0x4be6c9e8)],
             stops:[0,.5,1])),
           child: child,
         ),
