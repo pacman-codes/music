@@ -5,6 +5,7 @@ import 'lain_design.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'artwork_urls.dart';
+import 'api.dart';
 
 /// Bounded, unauthenticated, device-only artwork fetch. No server proxy.
 Future<Uint8List?> fetchArtwork(http.Client client,List<String> urls,{required bool online})async{
@@ -102,6 +103,47 @@ class ArtworkLoader {
 
 final _sharedArtworkLoader = ArtworkLoader();
 
+/// Private metadata lookup stays on the authenticated LAIN origin. Public
+/// image fetch uses the separate unauthenticated allowlisted loader.
+class LocalCoverLookup {
+  final LainApi api;
+  final _pending = <int,Future<List<String>>>{};
+  final _cache = <int,List<String>>{};
+  int _active=0;
+  LocalCoverLookup(this.api);
+  Future<List<String>> get(int id) {
+    final existing=_pending[id];
+    if(existing!=null)return existing;
+    final cached=_cache[id];
+    if(cached!=null)return Future.value(cached);
+    if(_pending.length>=12)return Future.value(const []);
+    final future=_resolve(id);
+    _pending[id]=future;
+    return future;
+  }
+  Future<List<String>> _resolve(int id)async{
+    try{
+      while(_active>=2){await Future<void>.delayed(const Duration(milliseconds:150));}
+      _active++;
+      try{
+        final data=await api.request('GET','/v1/tracks/$id/cover');
+        final urls=ArtworkUrls.safeList(data is Map?data['cover_urls']:null,online:false);
+        if(_cache.length>=80)_cache.remove(_cache.keys.first);
+        _cache[id]=urls;
+        return urls;
+      }finally{_active--;}
+    }catch(_){return const [];}
+    finally{_pending.remove(id);}
+  }
+}
+final _localLookups=Expando<LocalCoverLookup>();
+Future<List<String>> localCoverUrls(LainApi? api,int? id,List<String> urls)async{
+  if(urls.isNotEmpty||api==null||id==null||id<=0)return urls;
+  final lookup=_localLookups[api]??=LocalCoverLookup(api);
+  return lookup.get(id);
+}
+
+
 /// Choose a bounded accent from a tiny decoded cover, not from its URL.
 Color? artworkAccent(Uint8List rgba) {
   double r = 0, g = 0, b = 0, total = 0;
@@ -117,9 +159,10 @@ Color? artworkAccent(Uint8List rgba) {
   return Color.fromARGB(255,(r/total).round(),(g/total).round(),(b/total).round());
 }
 
-Future<Color?> _coverAccent(List<String> urls, bool online) async {
+Future<Color?> _coverAccent(List<String> urls, bool online,{LainApi? api,int? trackId}) async {
   try {
-    final bytes = await _sharedArtworkLoader.load(urls, online: online);
+    final resolved=online?urls:await localCoverUrls(api,trackId,urls);
+    final bytes = await _sharedArtworkLoader.load(resolved, online: online);
     if (bytes == null) return null;
     final codec = await ui.instantiateImageCodec(bytes, targetWidth: 16, targetHeight: 16);
     try {
@@ -138,7 +181,9 @@ class ArtworkBackdrop extends StatefulWidget {
   final List<String> urls;
   final bool online;
   final Widget child;
-  const ArtworkBackdrop({super.key, required this.urls, required this.online, required this.child});
+  final LainApi? api;
+  final int? trackId;
+  const ArtworkBackdrop({super.key, required this.urls, required this.online, required this.child,this.api,this.trackId});
   @override State<ArtworkBackdrop> createState() => _ArtworkBackdropState();
 }
 class _ArtworkBackdropState extends State<ArtworkBackdrop> {
@@ -149,14 +194,15 @@ class _ArtworkBackdropState extends State<ArtworkBackdrop> {
     unawaited(_resolve(generation));
   }
   Future<void> _resolve(int generation) async {
-    final color = await _coverAccent(widget.urls, widget.online);
+    final color = await _coverAccent(widget.urls, widget.online,api:widget.api,trackId:widget.trackId);
     if (!mounted || generation != _generation || color == _accent) return;
     setState(() => _accent = color);
   }
   @override void initState() { super.initState(); _load(); }
   @override void didUpdateWidget(covariant ArtworkBackdrop oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.online != widget.online || oldWidget.urls.join('|') != widget.urls.join('|')) _load();
+    if (oldWidget.online != widget.online || oldWidget.urls.join('|') != widget.urls.join('|') ||
+      oldWidget.api!=widget.api || oldWidget.trackId!=widget.trackId) _load();
   }
   // Keep the backdrop and scrollable child mounted across cover changes.
   // AnimatedContainer interpolates the last tint into the next tint.
@@ -168,22 +214,31 @@ class TrackArtwork extends StatefulWidget {
   final bool online;
   final double size;
   final String identity;
-  const TrackArtwork({super.key,required this.urls,required this.online,this.size=48,this.identity=''});
+  final LainApi? api;
+  final int? trackId;
+  const TrackArtwork({super.key,required this.urls,required this.online,this.size=48,this.identity='',this.api,this.trackId});
   @override State<TrackArtwork> createState()=>_TrackArtworkState();
 }
 
 class _TrackArtworkState extends State<TrackArtwork>{
   Future<Uint8List?>? _future;
   static final _loader=_sharedArtworkLoader;
-  String get _cacheKey=>(widget.online?'online:':'local:')+widget.urls.join('|');
+  String get _cacheKey=>(widget.online?'online:':'local:${widget.trackId}:')+widget.urls.join('|');
 
   @override void initState(){super.initState();_load();}
   @override void didUpdateWidget(covariant TrackArtwork old){
     super.didUpdateWidget(old);
-    if(old.online!=widget.online||old.urls.join('|')!=widget.urls.join('|'))_load();
+    if(old.online!=widget.online||old.urls.join('|')!=widget.urls.join('|')||
+      old.trackId!=widget.trackId||old.api!=widget.api)_load();
   }
   void _load(){
-    _future=widget.urls.isEmpty?null:_loader.load(widget.urls,online:widget.online);
+    final online=widget.online;
+    final urls=widget.urls;
+    final api=widget.api;
+    final id=widget.trackId;
+    _future=urls.isEmpty&&(online||api==null||id==null)?null:
+      (online?Future.value(urls):localCoverUrls(api,id,urls))
+        .then((resolved)=>_loader.load(resolved,online:online));
   }
   Widget fallback(){
     final seed=(widget.identity.isEmpty?widget.urls.join('|'):widget.identity).codeUnits.fold<int>(0,(a,b)=>(a*31+b)&0x7fffffff);

@@ -34,7 +34,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
         borderRadius:BorderRadius.circular(28),
         boxShadow:const [BoxShadow(color:Color(0x60534ab5),blurRadius:28,offset:Offset(0,10))]),
         child:TrackArtwork(urls:urls,online:online,size:size,
-          identity:player.audiusCurrent?.title??player.current?.title??'')));
+          identity:player.audiusCurrent?.title??player.current?.title??'',api:online?null:player.api,trackId:online?null:player.current?.id)));
     }),
   );
   Widget playerHeader(String title,VoidCallback? onMore)=>Row(children:[
@@ -62,7 +62,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
       return Scaffold(body:track==null?SafeArea(child:Column(children:[
         playerHeader('Сейчас играет',null),const Expanded(child:Center(child:Text('Выбери песню'))),
       ])):
-      ArtworkBackdrop(urls:track.artwork,online:false,child:SafeArea(child:ListView(padding:const EdgeInsets.fromLTRB(20,4,20,20),children:[
+      ArtworkBackdrop(urls:track.artwork,online:false,api:player.api,trackId:track.id,child:SafeArea(child:ListView(padding:const EdgeInsets.fromLTRB(20,4,20,20),children:[
         playerHeader('Сейчас играет',()=>widget.feedback(track)),
         const SizedBox(height:14),
         gestureCover(track.artwork,online:false),
@@ -189,7 +189,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
     trailing:IconButton(tooltip:'Убрать из очереди',icon:const Icon(Icons.close),onPressed:()=>player.removeUpcomingAudius(track.id)));
 
   Widget upcomingRow(int i,Track t)=>ListTile(key:ValueKey('$i:${t.id}'),
-    leading:TrackArtwork(urls:t.artwork,online:false,size:44),title:Text(t.title),subtitle:Text(t.artist),
+    leading:TrackArtwork(urls:t.artwork,online:false,size:44,api:player.api,trackId:t.id,identity:t.title+t.artist),title:Text(t.title),subtitle:Text(t.artist),
     onTap:(){if(i<player.tracks.length&&player.tracks[i].id==t.id)player.skipToQueueItem(i);},
     trailing:PopupMenuButton<String>(onSelected:(action){
       player.editUpcoming(i,t.id,action=='up'?-1:action=='down'?1:0);

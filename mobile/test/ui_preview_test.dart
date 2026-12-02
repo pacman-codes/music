@@ -32,6 +32,7 @@ class PreviewApi extends LainApi {
     {'preset':'balanced','diversity':50,'repeat_window':20};
   @override Future<List<dynamic>> history() async => [];
   @override Future<dynamic> request(String method,String path,{Map<String,String>? query,Object? body}) async {
+    if(path.endsWith('/cover'))return {'cover_urls':[]};
     if(path=='/v1/smart-playlists')return {'results':[{'key':'recent','title':'Недавно добавленные','count':4,'available_count':4}]};
     if(path=='/v1/taste/profile')return {'available_count':4,'liked_count':3,'rated_count':2,'artists':[]};
     throw StateError('Unexpected preview request: $path');
@@ -46,6 +47,7 @@ class PreviewEngine implements AudioPlayer {
 class PreviewPlayer implements LainPlayer {
   @override final changes=ValueNotifier<int>(0);
   @override final AudioPlayer engine=PreviewEngine();
+  @override LainApi? get api=>null;
   @override final tracks=List<Track>.of(tracksFixture);
   @override final mixedTracks=<MixedEntry>[];
   @override final audiusTracks=<AudiusTrack>[];
@@ -123,7 +125,8 @@ void main(){
     final theme=LainDesign.theme();
     await tester.pumpWidget(RepaintBoundary(key:surface,child:MaterialApp(
       debugShowCheckedModeBanner:false,
-      theme:render?theme.copyWith(textTheme:theme.textTheme.apply(fontFamily:'PreviewSans')):theme,
+      theme:render?theme.copyWith(textTheme:theme.textTheme.apply(fontFamily:'PreviewSans'),
+        chipTheme:theme.chipTheme.copyWith(labelStyle:theme.chipTheme.labelStyle?.copyWith(fontFamily:'PreviewSans'))):theme,
       home:Home(api:api,player:player,onLogout:()async{}),
     )));
     await tester.pumpAndSettle();

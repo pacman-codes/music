@@ -244,7 +244,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
   Widget trackRow(Track t,List<Track> rows){
     final ready=rows.where((x)=>x.playable).toList();
     return ListTile(
-      leading:TrackArtwork(urls:t.artwork,online:false,size:48,identity:t.title+t.artist),
+      leading:TrackArtwork(urls:t.artwork,online:false,size:48,identity:t.title+t.artist,api:api,trackId:t.id),
       title:Text(t.title,maxLines:1,overflow:TextOverflow.ellipsis),
       subtitle:Text('${t.artist}${t.rating!=null?' · ${t.rating}/10':''}${t.playable?'':' · нет аудио'}',maxLines:1,overflow:TextOverflow.ellipsis),
       onTap:t.playable?()=>player.start(ready,initial:ready.indexWhere((x)=>x.id==t.id)):()=>prepare(t),
@@ -341,7 +341,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       for(final track in library.take(3)) Padding(padding:const EdgeInsets.only(bottom:7),
         child:GlassPanel(padding:EdgeInsets.zero,child:ListTile(
           dense:true,minLeadingWidth:42,horizontalTitleGap:9,
-          leading:TrackArtwork(urls:track.artwork,online:false,size:44,identity:track.title+track.artist),
+          leading:TrackArtwork(urls:track.artwork,online:false,size:44,identity:track.title+track.artist,api:api,trackId:track.id),
           title:Text(track.title,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.w600)),
           subtitle:Text(track.artist,maxLines:1,overflow:TextOverflow.ellipsis),
           trailing:Icon(track.playable?Icons.play_circle_outline_rounded:Icons.cloud_download_outlined),
@@ -492,7 +492,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
         OutlinedButton.icon(onPressed:downloadPlaylist,icon:const Icon(Icons.download),label:const Text('Скачать доступные')),
         if(isCustomPlaylist)...[TextButton(onPressed:renamePlaylist,child:const Text('Переименовать')),TextButton(onPressed:deletePlaylist,child:const Text('Удалить'))],
       ]),
-      for(final t in playlistTracks)ListTile(leading:TrackArtwork(urls:t.artwork,online:false,size:48,identity:t.title+t.artist),title:Text(t.title),subtitle:Text(t.artist),onTap:t.playable?()=>playFullPlaylist(from:t.id):()=>prepare(t),trailing:IconButton(icon:const Icon(Icons.more_horiz),onPressed:()=>feedback(t))),
+      for(final t in playlistTracks)ListTile(leading:TrackArtwork(urls:t.artwork,online:false,size:48,identity:t.title+t.artist,api:api,trackId:t.id),title:Text(t.title),subtitle:Text(t.artist),onTap:t.playable?()=>playFullPlaylist(from:t.id):()=>prepare(t),trailing:IconButton(icon:const Icon(Icons.more_horiz),onPressed:()=>feedback(t))),
       Row(mainAxisAlignment:MainAxisAlignment.center,children:[
         IconButton(onPressed:playlistPage>0?()=>openPlaylist(playlistId!,playlistName!,playlistPage-1):null,icon:const Icon(Icons.chevron_left)),
         Text('${playlistPage+1} / $playlistPages'),
@@ -572,7 +572,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
         Expanded(child:LainSwipeSurface(onUp:showNowPlaying,child:ListTile(
           dense:true,contentPadding:const EdgeInsets.symmetric(horizontal:4),
           minLeadingWidth:42,horizontalTitleGap:8,
-          leading:TrackArtwork(urls:t?.artwork??online!.thumbnail,online:online!=null,size:42,identity:t?.title??online!.title),
+          leading:TrackArtwork(urls:t?.artwork??online!.thumbnail,online:online!=null,size:42,identity:t?.title??online!.title,api:api,trackId:t?.id),
           title:Text(t?.title??online!.title,maxLines:1,overflow:TextOverflow.ellipsis),
           subtitle:Text(t?.artist??(online!.artist+' · Audius'),maxLines:1,overflow:TextOverflow.ellipsis),
           onTap:showNowPlaying))),
