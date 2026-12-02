@@ -175,22 +175,6 @@ Color? artworkAccent(Uint8List rgba) {
   return Color.fromARGB(255,(r/total).round(),(g/total).round(),(b/total).round());
 }
 
-Future<Color?> _coverAccent(List<String> urls, bool online,{LainApi? api,int? trackId}) async {
-  try {
-    final resolved=online?urls:await localCoverUrls(api,trackId,urls);
-    final bytes = await _sharedArtworkLoader.load(resolved, online: online);
-    if (bytes == null) return null;
-    final codec = await ui.instantiateImageCodec(bytes, targetWidth: 16, targetHeight: 16);
-    try {
-      final frame = await codec.getNextFrame();
-      try {
-        final data = await frame.image.toByteData(format: ui.ImageByteFormat.rawRgba);
-        return data == null ? null : artworkAccent(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
-      } finally { frame.image.dispose(); }
-    } finally { codec.dispose(); }
-  } catch (_) { return null; }
-}
-
 /// The player alone samples the existing bounded artwork loader. No polling
 /// or repeated decode on position updates; old cover futures cannot set tint.
 class ArtworkBackdrop extends StatefulWidget {

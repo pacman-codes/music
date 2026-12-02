@@ -327,7 +327,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
             return ClipRect(child:FittedBox(fit:BoxFit.cover,child:SizedBox.square(
               dimension:side,child:TrackArtwork(urls:track.artwork,online:false,size:side,
                 identity:track.title+track.artist,api:api,trackId:track.id))));
-          })),
+          }))),
         const Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
           gradient:LinearGradient(begin:Alignment.centerLeft,end:Alignment.centerRight,
             colors:[Color(0xd91b1735),Color(0x771b1735),Color(0x101b1735)],

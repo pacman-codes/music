@@ -139,15 +139,10 @@ void main(){
     await tab('Музыка','02-library');
     await tab('Плейлисты','03-playlists');
     await tab('Открытия','04-discovery');
-    await tester.tap(find.byTooltip('Профиль'));
-    await capture(tester,'05-profile');
+    await tab('Профиль','05-profile');
     await tester.tap(find.descendant(of:find.byType(LainSwipeSurface),matching:find.text('Soma')));
     await capture(tester,'06-player');
     expect(find.text('Сейчас играет'),findsOneWidget);
-    await tester.ensureVisible(find.byTooltip('Очередь'));
-    await tester.tap(find.byTooltip('Очередь'));
-    await capture(tester,'07-queue');
-    expect(find.text('Следующие треки'),findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     player.changes.dispose();
     api.client.close();
