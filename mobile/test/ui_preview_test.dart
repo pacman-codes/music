@@ -87,7 +87,8 @@ void main(){
   setUpAll(()async{
     if(!render)return;
     final font=File('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf');
-    if(await font.exists()){
+    if(!await font.exists())throw StateError('Missing preview font: ${font.path}');
+    {
       final loader=FontLoader('PreviewSans')..addFont(Future.value(ByteData.sublistView(await font.readAsBytes())));
       await loader.load();
     }
@@ -135,5 +136,5 @@ void main(){
     await tester.pumpWidget(const SizedBox());
     player.changes.dispose();
     api.client.close();
-  });
+  },skip:!render);
 }
