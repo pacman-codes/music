@@ -29,7 +29,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
     onLeft:(){if(!player.busy)player.skipToNext();},
     onRight:(){if(!player.busy)player.skipToPrevious();},
     child:LayoutBuilder(builder:(_,constraints){
-      final size=constraints.maxWidth.clamp(48.0,380.0).toDouble();
+      final size=constraints.maxWidth.clamp(48.0,360.0).toDouble();
       return Center(child:Container(decoration:BoxDecoration(
         borderRadius:BorderRadius.circular(28),
         boxShadow:const [BoxShadow(color:Color(0x60534ab5),blurRadius:28,offset:Offset(0,10))]),
@@ -38,11 +38,15 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
     }),
   );
   Widget playerHeader(String title,VoidCallback? onMore)=>Row(children:[
-    IconButton(tooltip:'Свернуть плеер',onPressed:()=>Navigator.maybePop(context),
-      icon:const Icon(Icons.keyboard_arrow_down_rounded)),
-    Expanded(child:Text(title,textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,
-      style:const TextStyle(fontSize:15,fontWeight:FontWeight.w600))),
-    IconButton(tooltip:'Действия с треком',onPressed:onMore,icon:const Icon(Icons.more_horiz_rounded)),
+    GlassIconButton(tooltip:'Свернуть плеер',onPressed:()=>Navigator.maybePop(context),icon:Icons.keyboard_arrow_down_rounded),
+    Expanded(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      Text(title,textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,
+        style:const TextStyle(fontSize:15,fontWeight:FontWeight.w600)),
+      const SizedBox(height:3),
+      Text(player.mixedMode?'Смешанная волна':player.audiusMode?'Онлайн-музыка':'Медиатека',
+        style:const TextStyle(color:LainDesign.muted,fontSize:12)),
+    ])),
+    GlassIconButton(tooltip:'Действия с треком',onPressed:onMore,icon:Icons.more_horiz_rounded),
   ]);
   Widget trackHeading(String title,String artist,VoidCallback onMore,{bool liked=false})=>Row(children:[
     Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -51,8 +55,8 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
       Text(artist,maxLines:2,overflow:TextOverflow.ellipsis,
         style:Theme.of(context).textTheme.titleMedium?.copyWith(color:LainDesign.muted)),
     ])),
-    IconButton.filledTonal(tooltip:'Оценить трек',onPressed:onMore,
-      icon:Icon(liked?Icons.favorite_rounded:Icons.favorite_border_rounded)),
+    GlassIconButton(tooltip:'Оценить трек',onPressed:onMore,
+      icon:liked?Icons.favorite_rounded:Icons.favorite_border_rounded),
   ]);
   @override Widget build(BuildContext context)=>ValueListenableBuilder<int>(
     valueListenable:player.changes,builder:(context,_,child){
@@ -94,19 +98,11 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
           IconButton(tooltip:'Предыдущий трек',onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous,size:36)),
           LainTransportButton(playing:player.playbackRequested,onPressed:player.busy?null:player.playbackRequested?player.pause:player.play),
           IconButton(tooltip:'Следующий трек',onPressed:player.busy?null:player.skipToNext,icon:const Icon(Icons.skip_next,size:36)),
-          IconButton(onPressed:()=>widget.download([track]),icon:Icon(player.cache?.isPinned(track.id)==true?Icons.download_done:Icons.download),
-            tooltip:'Скачать оригинал'),
+          IconButton(onPressed:showQueue,icon:const Icon(Icons.queue_music_rounded),tooltip:'Следующие треки'),
         ]),
-        Row(children:[const Icon(Icons.volume_down),Expanded(child:Slider(value:player.volume,min:0,max:1,
-          onChanged:(v)=>player.setVolume(v))),const Icon(Icons.volume_up)]),
-        if(player.error!=null)Text(player.error!),
-        const Divider(),Text('Следующие треки',style:Theme.of(context).textTheme.titleLarge),
-        if(player.preparing.isNotEmpty)Text('На сервере подготавливается: ${player.preparing.length}'),
-        if(player.mixedMode)...[
-          for(var i=player.index+1;i<player.mixedTracks.length;i++)mixedUpcoming(i,player.mixedTracks[i]),
-        ],
-        for(var i=player.index+1;i<player.tracks.length;i++)
-          upcomingRow(i,player.tracks[i]),
+        const SizedBox(height:22),
+        auxiliaryDock(download:()=>widget.download([track])),
+        if(player.error!=null)Padding(padding:const EdgeInsets.only(top:10),child:Text(player.error!)),
       ]))));
     });
   Future<void> onlineFeedback(AudiusTrack track)async{
@@ -165,18 +161,50 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
         IconButton(tooltip:'Предыдущий трек',onPressed:player.busy?null:player.skipToPrevious,icon:const Icon(Icons.skip_previous,size:36)),
         LainTransportButton(playing:player.playbackRequested,onPressed:player.busy?null:player.playbackRequested?player.pause:player.play),
         IconButton(tooltip:'Следующий трек',onPressed:player.busy?null:player.skipToNext,icon:const Icon(Icons.skip_next,size:36)),
-        IconButton(onPressed:player.busy?null:player.stop,icon:const Icon(Icons.stop),tooltip:'Остановить'),
+        IconButton(onPressed:showQueue,icon:const Icon(Icons.queue_music_rounded),tooltip:'Следующие треки'),
       ]),
-      Row(children:[const Icon(Icons.volume_down),Expanded(child:Slider(value:player.volume,min:0,max:1,onChanged:(v)=>player.setVolume(v))),const Icon(Icons.volume_up)]),
-      if(player.error!=null)Text(player.error!),
-      const Divider(),Text('Следующие треки',style:Theme.of(context).textTheme.titleLarge),
-      if(player.mixedMode)...[
-        for(var i=player.index+1;i<player.mixedTracks.length;i++)mixedUpcoming(i,player.mixedTracks[i]),
-      ],
-      for(var i=player.index+1;i<player.audiusTracks.length;i++)
-        onlineUpcoming(i,player.audiusTracks[i]),
+      const SizedBox(height:22),
+      auxiliaryDock(),
+      if(player.error!=null)Padding(padding:const EdgeInsets.only(top:10),child:Text(player.error!)),
     ]))),
   );
+
+  Widget auxiliaryDock({VoidCallback? download})=>FrostedDock(child:Padding(
+    padding:const EdgeInsets.symmetric(vertical:6,horizontal:12),
+    child:Row(mainAxisAlignment:MainAxisAlignment.spaceAround,children:[
+      IconButton(tooltip:'Громкость',onPressed:showVolume,icon:const Icon(Icons.tune_rounded)),
+      IconButton(tooltip:'Очередь',onPressed:showQueue,icon:const Icon(Icons.queue_music_rounded)),
+      if(download!=null)IconButton(tooltip:'Скачать оригинал',onPressed:download,icon:const Icon(Icons.download_rounded))
+      else IconButton(tooltip:'Остановить',onPressed:player.busy?null:player.stop,icon:const Icon(Icons.stop_circle_outlined)),
+    ])));
+  Future<void> showVolume()async{
+    await showModalBottomSheet<void>(context:context,builder:(ctx)=>SafeArea(child:ValueListenableBuilder<int>(
+      valueListenable:player.changes,builder:(_,__,___)=>Padding(padding:const EdgeInsets.fromLTRB(18,6,18,18),
+        child:Column(mainAxisSize:MainAxisSize.min,children:[
+          Text('Громкость',style:Theme.of(ctx).textTheme.titleLarge),
+          Row(children:[const Icon(Icons.volume_down_rounded),Expanded(child:Slider(
+            value:player.volume,onChanged:player.setVolume)),const Icon(Icons.volume_up_rounded)]),
+        ])))));
+  }
+  Future<void> showQueue()async{
+    await showModalBottomSheet<void>(context:context,isScrollControlled:true,builder:(ctx)=>SafeArea(
+      child:FractionallySizedBox(heightFactor:.78,child:ValueListenableBuilder<int>(
+        valueListenable:player.changes,builder:(_,__,___)=>Column(children:[
+          Padding(padding:const EdgeInsets.all(14),child:Text('Следующие треки',style:Theme.of(ctx).textTheme.titleLarge)),
+          Expanded(child:ListView(padding:const EdgeInsets.symmetric(horizontal:12),children:[
+            if(player.preparing.isNotEmpty)Text('На сервере подготавливается: ${player.preparing.length}'),
+            if(player.mixedMode)...[
+              for(var i=player.index+1;i<player.mixedTracks.length;i++)mixedUpcoming(i,player.mixedTracks[i]),
+            ]else if(player.audiusMode)...[
+              for(var i=player.index+1;i<player.audiusTracks.length;i++)onlineUpcoming(i,player.audiusTracks[i]),
+            ]else...[
+              for(var i=player.index+1;i<player.tracks.length;i++)upcomingRow(i,player.tracks[i]),
+            ],
+            if(player.index+1>=(player.mixedMode?player.mixedTracks.length:player.audiusMode?player.audiusTracks.length:player.tracks.length))
+              const Padding(padding:EdgeInsets.all(18),child:Text('Пока нет следующих треков')),
+          ])),
+        ])))));
+  }
 
   Widget mixedUpcoming(int i,MixedEntry entry)=>ListTile(key:ValueKey(entry.key),
     leading:TrackArtwork(urls:entry.online?.thumbnail??entry.local?.artwork??const [],online:entry.isOnline,size:44),title:Text(entry.title),subtitle:Text(entry.artist+(entry.isOnline?' · Audius':' · Медиатека')),
