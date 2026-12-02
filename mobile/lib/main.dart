@@ -289,15 +289,30 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       if(mounted)await downloadTracks(api.rows(data['results']));
     }catch(e){message(e.toString());}
   }
+  Future<void> showWaveModes()async{
+    final selected=await showModalBottomSheet<String>(context:context,builder:(ctx)=>SafeArea(
+      child:Padding(padding:const EdgeInsets.fromLTRB(18,6,18,18),child:Column(mainAxisSize:MainAxisSize.min,children:[
+        Text('Настройка волны',style:Theme.of(ctx).textTheme.titleLarge),
+        const SizedBox(height:10),
+        for(final e in const {'balanced':'Баланс','discover':'Открытия','favorites':'Избранное'}.entries)
+          ListTile(title:Text(e.value),leading:Icon(mode==e.key?Icons.radio_button_checked:Icons.radio_button_off),
+            onTap:()=>Navigator.pop(ctx,e.key)),
+      ]))));
+    if(selected!=null&&mounted)setState(()=>mode=selected);
+  }
   Widget home()=>ListView(padding:const EdgeInsets.fromLTRB(18,8,18,16),children:[
     const Text('Твоя музыка',style:TextStyle(fontSize:28,fontWeight:FontWeight.w700,letterSpacing:-.8)),
     const SizedBox(height:10),
-    InkWell(borderRadius:BorderRadius.circular(20),onTap:()=>chooseTab(1),
-      child:GlassPanel(padding:const EdgeInsets.symmetric(horizontal:14,vertical:12),child:Row(children:[
-        const Icon(Icons.search_rounded),const SizedBox(width:10),
-        const Expanded(child:Text('Треки, альбомы, исполнители',style:TextStyle(color:LainDesign.muted))),
-        const Icon(Icons.arrow_forward_rounded,size:19),
-      ]))),
+    Row(children:[
+      Expanded(child:InkWell(borderRadius:BorderRadius.circular(16),onTap:()=>chooseTab(3),
+        child:GlassPanel(padding:const EdgeInsets.symmetric(horizontal:12,vertical:11),child:Row(children:[
+          const Icon(Icons.search_rounded,size:20),const SizedBox(width:9),
+          const Expanded(child:Text('Треки, альбомы, исполнители',maxLines:1,overflow:TextOverflow.ellipsis,
+            style:TextStyle(color:LainDesign.muted,fontSize:13))),
+        ])))),
+      const SizedBox(width:8),
+      GlassIconButton(icon:Icons.tune_rounded,tooltip:'Настроить волну',onPressed:showWaveModes),
+    ]),
     const SizedBox(height:12),
     Container(decoration:BoxDecoration(borderRadius:BorderRadius.circular(24),
       border:Border.all(color:const Color(0x88f3e7ff)),
@@ -320,13 +335,9 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
           ]),
         ])),
       ]))),
-    const SizedBox(height:12),
-    SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
-      for(final entry in const {'balanced':'Баланс','discover':'Открытия','favorites':'Избранное'}.entries)
-        Padding(padding:const EdgeInsets.only(right:8),child:ChoiceChip(label:Text(entry.value),
-          selected:mode==entry.key,onSelected:(_)=>setState(()=>mode=entry.key),showCheckmark:false)),
-    ])),
-    const SizedBox(height:8),
+    const SizedBox(height:15),
+    Text('Категории',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontSize:17)),
+    const SizedBox(height:10),
     Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
       MusicShortcut(icon:Icons.headphones_rounded,label:'Audius',tint:const Color(0xffbfa2ff),
         onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:player)))),
@@ -336,7 +347,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
     ]),
     const SizedBox(height:10),
     if(library.isNotEmpty)...[
-      Row(children:[Expanded(child:Text('Из коллекции',style:Theme.of(context).textTheme.titleLarge)),
+      Row(children:[Expanded(child:Text('Из коллекции',style:Theme.of(context).textTheme.titleLarge?.copyWith(fontSize:17))),
         TextButton(onPressed:()=>chooseTab(1),child:const Text('Все'))]),
       for(final track in library.take(3)) Padding(padding:const EdgeInsets.only(bottom:7),
         child:GlassPanel(padding:EdgeInsets.zero,child:ListTile(
@@ -426,8 +437,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       if(tab==2&&playlistId!=null)await openPlaylist(playlistId!,playlistName!,playlistPage);
     }catch(e){message(e.toString());}
   }
-  Future<void> playFullPlaylist({bool shuffle=false,int? from})async{
-    final id=playlistId;
+  Future<void> playFullPlaylist({bool shuffle=false,int? from,int? idOverride})async{
+    final id=idOverride??playlistId;
     if(id==null)return;
     try{
       final data=await api.request('GET','/v1/playlists/$id/queue') as Map;
@@ -475,7 +486,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       const SizedBox(height:8),
       for(final row in playlists)CollectionTile(title:row['name'] as String,
         subtitle:'${row['count']} треков',icon:Icons.queue_music_rounded,
-        tint:const Color(0xff8270c4),onTap:()=>openPlaylist(row['id'] as int,row['name'] as String,0)),
+        tint:const Color(0xff8270c4),onTap:()=>openPlaylist(row['id'] as int,row['name'] as String,0),
+        onPlay:player.busy?null:()=>playFullPlaylist(idOverride:row['id'] as int)),
       if(playlists.isEmpty)const ListTile(title:Text('Нет плейлистов')),
       const SizedBox(height:14),
       Text('Умные плейлисты',style:Theme.of(context).textTheme.titleLarge),
@@ -570,7 +582,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
     return Padding(padding:const EdgeInsets.fromLTRB(12,4,12,5),child:FrostedDock(child:Column(mainAxisSize:MainAxisSize.min,children:[
       Row(children:[
         Expanded(child:LainSwipeSurface(onUp:showNowPlaying,child:ListTile(
-          dense:true,contentPadding:const EdgeInsets.symmetric(horizontal:4),
+          dense:true,contentPadding:const EdgeInsets.only(left:9,right:2),
           minLeadingWidth:42,horizontalTitleGap:8,
           leading:TrackArtwork(urls:t?.artwork??online!.thumbnail,online:online!=null,size:42,identity:t?.title??online!.title,api:api,trackId:t?.id),
           title:Text(t?.title??online!.title,maxLines:1,overflow:TextOverflow.ellipsis),
@@ -584,13 +596,12 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       ]),
       StreamBuilder<Duration>(stream:player.engine.positionStream,builder:(context,snapshot){
         final duration=player.engine.duration?.inMilliseconds??0;
-        final pos=player.displayedPosition.clamp(0,duration).toDouble();
         if(duration<=0)return const SizedBox(height:3);
-        return SizedBox(height:20,child:SliderTheme(data:SliderTheme.of(context).copyWith(
-          trackHeight:2,thumbShape:const RoundSliderThumbShape(enabledThumbRadius:4),
-          overlayShape:const RoundSliderOverlayShape(overlayRadius:10)),
-          child:Slider(value:pos,max:duration.toDouble(),semanticFormatterCallback:(v)=>formatTime(v.round()),
-            onChanged:!player.busy?(v){}:null,onChangeEnd:!player.busy?(v)=>player.seek(Duration(milliseconds:v.round())):null)));
+        final pos=player.displayedPosition.clamp(0,duration).toDouble();
+        return Padding(padding:const EdgeInsets.fromLTRB(14,0,14,6),
+          child:ClipRRect(borderRadius:BorderRadius.circular(2),child:LinearProgressIndicator(
+            minHeight:2,value:pos/duration,backgroundColor:const Color(0x35ffffff),
+            color:const Color(0xffe6c6ff),semanticsLabel:'Позиция трека')));
       }),
       if(player.offlineOnly)const Text('Офлайн',style:TextStyle(fontSize:11)),
       if(player.engine.processingState==ProcessingState.loading||player.engine.processingState==ProcessingState.buffering)const LinearProgressIndicator(),
@@ -602,7 +613,8 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       Padding(padding:const EdgeInsets.fromLTRB(18,2,12,0),child:Row(children:[
         const Expanded(child:Text('LAIN',style:TextStyle(fontSize:20,fontWeight:FontWeight.w800,letterSpacing:2.5))),
         IconButton(tooltip:'Обновить',onPressed:loading||tab==3?null:()=>switch(tab){0=>player.startWave(mode),1=>loadLibrary(),2=>playlistId==null?loadPlaylists():openPlaylist(playlistId!,playlistName!,playlistPage),3=>Future<void>.value(),_=>loadProfile()},icon:const Icon(Icons.refresh_rounded)),
-        if(tab!=4)IconButton(tooltip:'Профиль',onPressed:()=>chooseTab(4),icon:const Icon(Icons.person_outline_rounded)),
+        GlassIconButton(tooltip:tab==4?'На главную':'Профиль',onPressed:()=>chooseTab(tab==4?0:4),
+          icon:tab==4?Icons.home_rounded:Icons.person_outline_rounded),
       ])),
       if(pendingUpdate?.release!=null&&dismissedUpdate!=pendingUpdate!.release!.code)
         ListTile(dense:true,leading:Icon(pendingUpdate!.compatible?Icons.system_update:Icons.info_outline),
