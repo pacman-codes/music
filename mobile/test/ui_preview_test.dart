@@ -92,6 +92,11 @@ void main(){
       final loader=FontLoader('PreviewSans')..addFont(Future.value(ByteData.sublistView(await font.readAsBytes())));
       await loader.load();
     }
+    final iconPath=Platform.environment['LAIN_ICON_FONT'];
+    if(iconPath==null)throw StateError('LAIN_ICON_FONT not configured');
+    final icons=FontLoader('MaterialIcons')..addFont(Future.value(
+      ByteData.sublistView(await File(iconPath).readAsBytes())));
+    await icons.load();
   });
   Future<void> capture(WidgetTester tester,String name)async{
     await tester.pumpAndSettle();
@@ -110,6 +115,8 @@ void main(){
   testWidgets('actual home, library, playlists, discovery, profile and player fit a phone', (tester)async{
     tester.view.physicalSize=const Size(390,844);
     tester.view.devicePixelRatio=1;
+    tester.view.padding=const FakeViewPadding(top:24,bottom:20);
+    addTearDown(tester.view.resetPadding);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     final api=PreviewApi(),player=PreviewPlayer();

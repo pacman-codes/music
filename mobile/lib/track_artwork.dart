@@ -188,12 +188,18 @@ class _TrackArtworkState extends State<TrackArtwork>{
   Widget fallback(){
     final seed=(widget.identity.isEmpty?widget.urls.join('|'):widget.identity).codeUnits.fold<int>(0,(a,b)=>(a*31+b)&0x7fffffff);
     final hue=(seed%360).toDouble();
+    final base=HSVColor.fromAHSV(1,hue,.55,.72).toColor();
+    final deep=HSVColor.fromAHSV(1,(hue+55)%360,.65,.25).toColor();
     return DecoratedBox(decoration:BoxDecoration(gradient:LinearGradient(
-      begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[
-        HSVColor.fromAHSV(1,hue,.48,.68).toColor(),
-        HSVColor.fromAHSV(1,(hue+55)%360,.65,.27).toColor(),
-      ])),child:Center(child:Icon(widget.online?Icons.cloud_outlined:Icons.music_note_rounded,
-        size:widget.size*.35,color:const Color(0xffefebff))));
+      begin:Alignment.topLeft,end:Alignment.bottomRight,colors:[base,deep])),
+      child:Stack(fit:StackFit.expand,children:[
+        CustomPaint(painter:_MissingCoverPainter(seed)),
+        if(widget.size>=100) const Align(alignment:Alignment.bottomCenter,child:Padding(
+          padding:EdgeInsets.all(14),child:Text('Нет обложки',
+            style:TextStyle(fontSize:12,color:Colors.white70)))),
+        Center(child:Icon(widget.online?Icons.cloud_outlined:Icons.music_note_rounded,
+          size:widget.size>=100?32:widget.size*.35,color:const Color(0xffefebff))),
+      ]));
   }
   @override Widget build(BuildContext context)=>ClipRRect(
     borderRadius:BorderRadius.circular(widget.size>100?24:8),
@@ -205,4 +211,25 @@ class _TrackArtworkState extends State<TrackArtwork>{
           cacheWidth:(widget.size*2).round().clamp(64,1000).toInt(),
           errorBuilder:(_,__,___)=>fallback());
       })));
+}
+
+
+/// Decorative placeholder, never represented as the artist's album artwork.
+class _MissingCoverPainter extends CustomPainter {
+  final int seed;
+  const _MissingCoverPainter(this.seed);
+  @override void paint(Canvas canvas,Size size){
+    final r=size.shortestSide;
+    final center=Offset(size.width*(.25+(seed%5)*.11),size.height*.45);
+    final rect=Rect.fromCircle(center:center,radius:r*.7);
+    canvas.drawCircle(center,r*.7,Paint()..shader=const RadialGradient(
+      colors:[Color(0x70ffffff),Color(0x00ffffff)]).createShader(rect));
+    final line=Paint()..style=PaintingStyle.stroke..strokeWidth=r*.008
+      ..color=const Color(0x50ffffff);
+    for(var i=1;i<=5;i++){
+      final rad=r*(.18+i*.105);
+      canvas.drawOval(Rect.fromCenter(center:center,width:rad*1.6,height:rad*2.2),line);
+    }
+  }
+  @override bool shouldRepaint(covariant _MissingCoverPainter oldDelegate)=>oldDelegate.seed!=seed;
 }

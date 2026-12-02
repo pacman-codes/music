@@ -34,6 +34,13 @@ class LainDesign {
         indicatorColor: const Color(0x55d1c5ff), elevation: 0,
         height: 60, labelTextStyle: WidgetStateProperty.all(
           const TextStyle(fontSize: 11, fontWeight: FontWeight.w500))),
+      chipTheme: base.chipTheme.copyWith(
+        shape: const StadiumBorder(),
+        side: const BorderSide(color: Color(0x33e6e5ff)),
+        backgroundColor: const Color(0x24c4c6ff),
+        selectedColor: const Color(0x70b5a4f5),
+        labelStyle: const TextStyle(color: Colors.white,fontSize:12),
+        padding: const EdgeInsets.symmetric(horizontal:8,vertical:2)),
       cardTheme: CardThemeData(color: glass, elevation: 0,
         margin: const EdgeInsets.symmetric(vertical: 5), shape: shape),
       listTileTheme: const ListTileThemeData(
@@ -74,14 +81,22 @@ class LainBackdrop extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedContainer(
     duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 320),
     curve: Curves.easeOutCubic,
-    decoration: BoxDecoration(gradient: RadialGradient(
-      center: const Alignment(-.85,-.95), radius: 1.5,
-      colors: [accent == null ? const Color(0xff7878b9) :
-        Color.lerp(LainDesign.ink, accent, .55)!,
-        accent == null ? const Color(0xff344d90) :
-        Color.lerp(LainDesign.ink, accent, .28)!, LainDesign.ink],
+    decoration: BoxDecoration(gradient: LinearGradient(
+      begin:Alignment.topLeft,end:Alignment.bottomRight,
+      colors: [accent == null ? const Color(0xff777ab9) :
+        Color.lerp(LainDesign.ink, accent, .58)!,
+        accent == null ? const Color(0xff38579b) :
+        Color.lerp(LainDesign.ink, accent, .38)!, const Color(0xff222044)],
       stops: const [0,.50,1])),
-    child: child,
+    child: Stack(fit:StackFit.passthrough,children:[
+      const Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
+        gradient:RadialGradient(center:Alignment(-.9,-1),radius:1.05,
+          colors:[Color(0x65efb9f4),Color(0x00efb9f4)]))))),
+      const Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
+        gradient:RadialGradient(center:Alignment(1,.95),radius:.85,
+          colors:[Color(0x507987eb),Color(0x007987eb)]))))),
+      child,
+    ]),
   );
 }
 

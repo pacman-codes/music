@@ -291,27 +291,25 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
   }
   Widget home()=>ListView(padding:const EdgeInsets.fromLTRB(18,8,18,16),children:[
     const Text('Твоя музыка',style:TextStyle(fontSize:28,fontWeight:FontWeight.w700,letterSpacing:-.8)),
-    const SizedBox(height:5),
-    const Text('Найди своё звучание',style:TextStyle(color:LainDesign.muted)),
-    const SizedBox(height:16),
+    const SizedBox(height:10),
     InkWell(borderRadius:BorderRadius.circular(20),onTap:()=>chooseTab(1),
       child:GlassPanel(padding:const EdgeInsets.symmetric(horizontal:14,vertical:12),child:Row(children:[
         const Icon(Icons.search_rounded),const SizedBox(width:10),
         const Expanded(child:Text('Треки, альбомы, исполнители',style:TextStyle(color:LainDesign.muted))),
         const Icon(Icons.arrow_forward_rounded,size:19),
       ]))),
-    const SizedBox(height:18),
+    const SizedBox(height:12),
     Container(decoration:BoxDecoration(borderRadius:BorderRadius.circular(25),
       border:Border.all(color:const Color(0x70e2dcff)),
       gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
         colors:[Color(0xff6e58ad),Color(0xff3d60a2),Color(0xff292f62)])),
       child:ClipRRect(borderRadius:BorderRadius.circular(24),child:Stack(children:[
         const Positioned(right:-38,top:2,bottom:2,width:220,child:IgnorePointer(child:AuroraDisc())),
-        Padding(padding:const EdgeInsets.all(18),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Padding(padding:const EdgeInsets.all(15),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
           const Text('ТВОЯ ПОДБОРКА',style:TextStyle(fontSize:10,letterSpacing:1.6,fontWeight:FontWeight.w600)),
-          const SizedBox(height:9),
-          const Text('Моя\nволна',style:TextStyle(fontSize:34,height:1.05,fontWeight:FontWeight.w800,letterSpacing:-1)),
-          const SizedBox(height:12),
+          const SizedBox(height:5),
+          const Text('Моя\nволна',style:TextStyle(fontSize:32,height:1.02,fontWeight:FontWeight.w800,letterSpacing:-1)),
+          const SizedBox(height:6),
           FilledButton.icon(onPressed:player.busy?null:()=>player.startWave(mode),
             icon:const Icon(Icons.play_arrow_rounded),label:const Text('Слушать')),
         ])),
@@ -322,9 +320,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
         Padding(padding:const EdgeInsets.only(right:8),child:ChoiceChip(label:Text(entry.value),
           selected:mode==entry.key,onSelected:(_)=>setState(()=>mode=entry.key),showCheckmark:false)),
     ])),
-    const SizedBox(height:20),
-    Text('Быстрый доступ',style:Theme.of(context).textTheme.titleLarge),
-    const SizedBox(height:12),
+    const SizedBox(height:8),
     Row(crossAxisAlignment:CrossAxisAlignment.start,children:[
       MusicShortcut(icon:Icons.headphones_rounded,label:'Audius',tint:const Color(0xffbfa2ff),
         onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:player)))),
@@ -332,16 +328,16 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
       MusicShortcut(icon:Icons.library_music_rounded,label:'Коллекция',tint:const Color(0xfff0a1d0),onTap:()=>chooseTab(1)),
       MusicShortcut(icon:Icons.queue_music_rounded,label:'Плейлисты',tint:const Color(0xff9cb7fd),onTap:()=>chooseTab(2)),
     ]),
-    const SizedBox(height:22),
+    const SizedBox(height:10),
     if(library.isNotEmpty)...[
       Row(children:[Expanded(child:Text('Из коллекции',style:Theme.of(context).textTheme.titleLarge)),
         TextButton(onPressed:()=>chooseTab(1),child:const Text('Все'))]),
-      SizedBox(height:138,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:library.length.clamp(0,8).toInt(),
+      SizedBox(height:120,child:ListView.separated(scrollDirection:Axis.horizontal,itemCount:library.length.clamp(0,8).toInt(),
         separatorBuilder:(_,__)=>const SizedBox(width:12),itemBuilder:(_,i){
           final t=library[i];final ready=library.where((x)=>x.playable).toList();
           return InkWell(onTap:t.playable?()=>player.start(ready,initial:ready.indexWhere((x)=>x.id==t.id)):()=>prepare(t),
-            child:SizedBox(width:96,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-              TrackArtwork(urls:t.artwork,online:false,size:96,identity:t.title+t.artist),
+            child:SizedBox(width:82,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+              TrackArtwork(urls:t.artwork,online:false,size:82,identity:t.title+t.artist),
               const SizedBox(height:5),Text(t.title,maxLines:1,overflow:TextOverflow.ellipsis),
               Text(t.artist,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontSize:11,color:LainDesign.muted)),
             ])));
