@@ -18,6 +18,7 @@ from music_bot.native_media import MediaProcessor
 from music_bot.native_embeddings import Embeddings
 from music_bot.native_sync import install_sync
 from music_bot.native_updates import install_updates
+from music_bot.native_artwork import install_artwork
 from music_bot.native_collections import install_collections
 from music_bot.native_audius_taste import install_audius_taste
 from music_bot.native_prefetch import Prefetch, configured_hosts
@@ -83,6 +84,7 @@ def create_app(root: Path | None = None, catalog=None):
 
     auth = Depends(owner)
     install_updates(app,root,auth)
+    install_artwork(app,db,catalog_client,auth)
 
     @app.middleware("http")
     async def headers(request,call_next):

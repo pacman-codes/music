@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -51,6 +52,44 @@ void main(){
     await radio.fill();
     expect(radio.take(20).single.key,'audius:a4');
     expect(provider.calls,1);
+  });
+
+  test('round budget stops fetching but drains remaining candidates',()async{
+    final api=LainApi(Uri.https('lain.invalid'),'test','device',client:MockClient((_)async{
+      fail('No request expected while local pool is full and provider is exhausted');
+    }));
+    final provider=FakeRadio(api);
+    final radio=MixedRadio(api,onlinePercent:50,
+      local:List.generate(12,(i)=>local(i+1)),online:[],provider:provider);
+    addTearDown((){radio.close();api.client.close();});
+    for(var i=0;i<MixedRadio.maxRounds+2;i++){await radio.fill();}
+    expect(radio.exhausted,false);
+    expect(provider.calls,1);
+    final remaining=radio.take(20);
+    expect(remaining.length,12);
+    radio.remember(remaining);
+    expect(radio.exhausted,true);
+  });
+
+  test('exclusion during pending ranking removes candidates from the returned batch',()async{
+    final requested=Completer<void>();
+    final response=Completer<http.Response>();
+    final api=LainApi(Uri.https('lain.invalid'),'test','device',client:MockClient((req)async{
+      if(req.url.path=='/v1/wave')return http.Response(jsonEncode({'results':[]}),200);
+      requested.complete();
+      return response.future;
+    }));
+    final radio=MixedRadio(api,onlinePercent:50,local:[local(1)],online:online(2),provider:FakeRadio(api));
+    addTearDown((){radio.close();api.client.close();});
+    final filling=radio.fill();
+    await requested.future;
+    radio.excludeOnline('a1');
+    radio.excludeLocal(1);
+    response.complete(http.Response(jsonEncode({'method':'metadata_affinity_v1','results':[
+      {'id':'a1','reasons':[]},{'id':'a2','reasons':[]}
+    ],'decisions':{},'reaction_count':0}),200));
+    await filling;
+    expect(radio.take(20).map((e)=>e.key),['audius:a2']);
   });
 
   test('provider failure permits local continuation and bounded exhaustion',()async{

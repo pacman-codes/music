@@ -40,6 +40,18 @@ void main(){
     expect(radio.fresh(next),isEmpty);
   });
 
+  test('explicit exclusion filters a result that was not queued yet',(){
+    final api=LainApi(Uri.https('lain.invalid'),'test','device');
+    final radio=AudiusRadio(api);
+    addTearDown((){radio.close();api.client.close();});
+    final fetched=AudiusDiscovery.parse({'data':[
+      row('blocked','Jungle',title:'Blocked'),
+      row('allowed','Jungle',title:'Allowed'),
+    ]},'Jungle');
+    radio.exclude('blocked');
+    expect(radio.fresh(fetched).map((t)=>t.id),['allowed']);
+  });
+
   test('provider 429 stops further catalog requests',()async{
     var providerCalls=0,privateCalls=0;
     final api=LainApi(Uri.https('lain.invalid'),'test','device',client:MockClient((_)async{
