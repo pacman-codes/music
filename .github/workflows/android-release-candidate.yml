@@ -28,6 +28,13 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos --no-fatal-warnings
       - run: flutter test
+      - name: Render real Flutter screens with deterministic preview data
+        run: LAIN_RENDER_UI=1 flutter test test/ui_preview_test.dart
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LAIN-0.2.3-ui-preview
+          path: mobile/build/ui-preview/
+          if-no-files-found: error
       - run: flutter build apk --release --build-name 0.2.3 --build-number 5
       - name: Prepare candidate for owner-local signing
         run: |

@@ -201,7 +201,7 @@ class _AudiusPageState extends State<AudiusPage> {
       IconButton(onPressed: loading || saving ? null : load, icon: const Icon(Icons.refresh)),
     ]),
     body: LainBackdrop(child:ListView(padding:const EdgeInsets.all(16),children: [
-      const GlassPanel(spectrum:true,child:LainSection(eyebrow:'A U D I U S',title:'За пределами коллекции',subtitle:'Онлайн-потоки и новые музыкальные открытия. Оценки сохраняются в LAIN.')),
+      const GlassPanel(child:LainSection(eyebrow:'A U D I U S',title:'За пределами коллекции',subtitle:'Онлайн-потоки и новые музыкальные открытия. Оценки сохраняются в LAIN.')),
       const SizedBox(height:8),
       ListTile(leading:const Icon(Icons.library_music),title:const Text('Мои оценки · 5 списков'),trailing:const Icon(Icons.chevron_right),onTap:player.api==null?null:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusCollectionsPage(player:player)))),
       Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: DropdownButton<String>(

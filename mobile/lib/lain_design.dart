@@ -315,3 +315,30 @@ class MusicShortcut extends StatelessWidget {
         style:const TextStyle(fontSize:11,fontWeight:FontWeight.w500)),
     ])));
 }
+
+
+/// An editorial tile for a playlist. These are collection symbols, not
+/// fabricated album art, and each collection gets its own palette.
+class CollectionTile extends StatelessWidget {
+  final String title, subtitle;
+  final IconData icon;
+  final Color tint;
+  final VoidCallback onTap;
+  const CollectionTile({super.key,required this.title,required this.subtitle,
+    required this.icon,required this.tint,required this.onTap});
+  @override Widget build(BuildContext context)=>Padding(
+    padding:const EdgeInsets.only(bottom:8),
+    child:GlassPanel(padding:EdgeInsets.zero,child:ListTile(
+      contentPadding:const EdgeInsets.symmetric(horizontal:10,vertical:3),
+      leading:Container(width:48,height:48,decoration:BoxDecoration(
+        borderRadius:BorderRadius.circular(13),
+        gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
+          colors:[tint,tint.withValues(alpha:.28)])),
+        child:Icon(icon,color:Colors.white,size:24)),
+      title:Text(title,maxLines:1,overflow:TextOverflow.ellipsis,
+        style:const TextStyle(fontWeight:FontWeight.w600)),
+      subtitle:Text(subtitle,maxLines:1,overflow:TextOverflow.ellipsis),
+      trailing:const Icon(Icons.chevron_right_rounded,size:20),
+      onTap:onTap,
+    )));
+}

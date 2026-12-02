@@ -82,8 +82,13 @@ class _CatalogPageState extends State<CatalogPage> {
     await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ArtistPage(api:api,player:widget.player,id:id)));
   }
   @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
-    const LainSection(eyebrow:'D I S C O V E R',title:'Новая музыка',subtitle:'Найди следующее любимое звучание'),
-    GlassPanel(spectrum:true,padding:EdgeInsets.zero,child:ListTile(leading:const Icon(Icons.headphones),title:const Text('Открытия Audius'),subtitle:const Text('Публичные онлайн-потоки'),trailing:const Icon(Icons.chevron_right),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:widget.player))))),
+    Text('Открывай новое',style:Theme.of(context).textTheme.headlineMedium),
+    const SizedBox(height:5),
+    const Text('Треки, альбомы и исполнители',style:TextStyle(color:LainDesign.muted)),
+    const SizedBox(height:16),
+    CollectionTile(title:'Открытия Audius',subtitle:'Онлайн-музыка и персональные подборки',
+      icon:Icons.headphones_rounded,tint:const Color(0xff9b79ca),
+      onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:widget.player)))),
     const SizedBox(height:16),
     SegmentedButton<String>(segments:const [
       ButtonSegment(value:'tracks',label:Text('Треки')),

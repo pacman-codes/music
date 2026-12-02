@@ -453,16 +453,34 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
   }
   Widget playlistsPage()=>ListView(padding:const EdgeInsets.all(16),children:[
     if(playlistId==null)...[
-      ListTile(leading:const Icon(Icons.download_done),title:const Text('Скачанная музыка'),onTap:showOffline),
-      ListTile(leading:const Icon(Icons.cloud),title:const Text('Мои оценки'),subtitle:const Text('Медиатека, MusicBrainz и Audius'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>UnifiedReactionsPage(player:player)))),
+      Row(children:[
+        Expanded(child:Text('Моя медиатека',style:Theme.of(context).textTheme.headlineMedium)),
+        IconButton.filledTonal(tooltip:'Создать плейлист',onPressed:createPlaylist,icon:const Icon(Icons.add_rounded)),
+      ]),
       const SizedBox(height:8),
-      GlassPanel(padding:EdgeInsets.zero,child:ListTile(leading:const Icon(Icons.add_circle_outline),title:const Text('Создать плейлист'),subtitle:const Text('Собери свою коллекцию'),onTap:createPlaylist)),
-      const SizedBox(height:16),
-      for(final row in playlists)Padding(padding:const EdgeInsets.only(bottom:8),child:GlassPanel(padding:EdgeInsets.zero,child:ListTile(leading:const Icon(Icons.queue_music),title:Text(row['name'] as String),
-        subtitle:Text('${row['count']} треков'),trailing:const Icon(Icons.chevron_right),onTap:()=>openPlaylist(row['id'] as int,row['name'] as String,0)))),
+      const Text('Плейлисты и сохранённая музыка',style:TextStyle(color:LainDesign.muted)),
+      const SizedBox(height:18),
+      CollectionTile(title:'Создать плейлист',subtitle:'Собери свою коллекцию',
+        icon:Icons.add_rounded,tint:const Color(0xff777ac7),onTap:createPlaylist),
+      CollectionTile(title:'Скачанная музыка',subtitle:'${player.cache?.downloads.length??0} треков',
+        icon:Icons.download_rounded,tint:const Color(0xff4c94bc),onTap:showOffline),
+      CollectionTile(title:'Мои оценки',subtitle:'Медиатека, MusicBrainz и Audius',
+        icon:Icons.favorite_rounded,tint:const Color(0xffba628f),
+        onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>UnifiedReactionsPage(player:player)))),
+      const SizedBox(height:14),
+      Text('Твои плейлисты',style:Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height:8),
+      for(final row in playlists)CollectionTile(title:row['name'] as String,
+        subtitle:'${row['count']} треков',icon:Icons.queue_music_rounded,
+        tint:const Color(0xff8270c4),onTap:()=>openPlaylist(row['id'] as int,row['name'] as String,0)),
       if(playlists.isEmpty)const ListTile(title:Text('Нет плейлистов')),
-      const Divider(),const Padding(padding:EdgeInsets.all(12),child:Text('Умные плейлисты')),
-      for(final row in smart)ListTile(leading:const Icon(Icons.auto_awesome),title:Text(row['title'] as String),subtitle:Text('${row['available_count']} готовых / ${row['count']}'),onTap:()=>openSmart(Map<String,dynamic>.from(row as Map))),
+      const SizedBox(height:14),
+      Text('Умные плейлисты',style:Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height:8),
+      for(final row in smart)CollectionTile(title:row['title'] as String,
+        subtitle:'${row['available_count']} готовых / ${row['count']}',
+        icon:Icons.auto_awesome_rounded,tint:const Color(0xff597cbb),
+        onTap:()=>openSmart(Map<String,dynamic>.from(row as Map))),
     ]else...[
       ListTile(leading:IconButton(icon:const Icon(Icons.arrow_back),onPressed:()=>setState(()=>playlistId=null)),title:Text(playlistName??'')),
       Wrap(alignment:WrapAlignment.center,spacing:8,children:[
@@ -480,13 +498,27 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
     ],
   ]);
   Widget profile()=>ListView(padding:const EdgeInsets.all(16),children:[
-    GlassPanel(spectrum:true,child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-      const LainSection(eyebrow:'L I S T E N E R',title:'Музыкальный профиль',subtitle:'Твои предпочтения и история'),
-      if(taste!=null) Wrap(spacing:8,runSpacing:6,children:[
-        Chip(label:Text('${taste!['available_count']} готовых')),
-        Chip(label:Text('${taste!['liked_count']} понравились')),
-        Chip(label:Text('${taste!['rated_count']} оценено')),
-      ]),
+    GlassPanel(child:Column(children:[
+      Container(width:76,height:76,decoration:BoxDecoration(
+        borderRadius:BorderRadius.circular(24),
+        gradient:const LinearGradient(colors:[Color(0xffa99bea),Color(0xff6577bf)])),
+        child:const Icon(Icons.person_rounded,size:42,color:Colors.white)),
+      const SizedBox(height:12),
+      Text('Твой музыкальный профиль',textAlign:TextAlign.center,
+        style:Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height:4),
+      const Text('Личная коллекция и предпочтения',textAlign:TextAlign.center,
+        style:TextStyle(color:LainDesign.muted)),
+      if(taste!=null)...[
+        const SizedBox(height:18),
+        Row(children:[
+          for(final entry in const {'available_count':'Треки','liked_count':'Нравится','rated_count':'Оценки'}.entries)
+            Expanded(child:Column(children:[
+              Text('${taste![entry.key]??0}',style:Theme.of(context).textTheme.headlineMedium),
+              Text(entry.value,style:const TextStyle(color:LainDesign.muted,fontSize:12)),
+            ])),
+        ]),
+      ],
     ])),
     const SizedBox(height:16),
     if(taste!=null)...[
@@ -502,6 +534,7 @@ class _HomeState extends State<Home> with WidgetsBindingObserver{
     ListTile(leading:const Icon(Icons.bar_chart),title:const Text('Статистика прослушивания'),subtitle:const Text('Время, треки и исполнители'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>ListeningSummaryPage(api:api)))),
     const SizedBox(height:16),
     Text('Настройки Волны',style:Theme.of(context).textTheme.titleLarge),
+    if(settings==null)Text(loading?'Загружаем настройки…':'Настройки пока недоступны',style:const TextStyle(color:LainDesign.muted)),
     if(settings!=null)...[
       DropdownButton<String>(value:settings!['preset'] as String,isExpanded:true,items:const [
         DropdownMenuItem(value:'balanced',child:Text('Баланс')),

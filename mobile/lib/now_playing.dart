@@ -37,19 +37,37 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
           identity:player.audiusCurrent?.title??player.current?.title??'')));
     }),
   );
+  Widget playerHeader(String title,VoidCallback? onMore)=>Row(children:[
+    IconButton(tooltip:'Свернуть плеер',onPressed:()=>Navigator.maybePop(context),
+      icon:const Icon(Icons.keyboard_arrow_down_rounded)),
+    Expanded(child:Text(title,textAlign:TextAlign.center,maxLines:1,overflow:TextOverflow.ellipsis,
+      style:const TextStyle(fontSize:15,fontWeight:FontWeight.w600))),
+    IconButton(tooltip:'Действия с треком',onPressed:onMore,icon:const Icon(Icons.more_horiz_rounded)),
+  ]);
+  Widget trackHeading(String title,String artist,VoidCallback onMore,{bool liked=false})=>Row(children:[
+    Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+      Text(title,maxLines:2,overflow:TextOverflow.ellipsis,style:Theme.of(context).textTheme.headlineMedium),
+      const SizedBox(height:4),
+      Text(artist,maxLines:2,overflow:TextOverflow.ellipsis,
+        style:Theme.of(context).textTheme.titleMedium?.copyWith(color:LainDesign.muted)),
+    ])),
+    IconButton.filledTonal(tooltip:'Оценить трек',onPressed:onMore,
+      icon:Icon(liked?Icons.favorite_rounded:Icons.favorite_border_rounded)),
+  ]);
   @override Widget build(BuildContext context)=>ValueListenableBuilder<int>(
     valueListenable:player.changes,builder:(context,_,child){
       final online=player.audiusCurrent;
       if(online!=null)return onlinePage(online);
       final track=player.current;
-      return Scaffold(appBar:AppBar(leading:IconButton(tooltip:'Свернуть плеер',onPressed:()=>Navigator.maybePop(context),icon:const Icon(Icons.keyboard_arrow_down_rounded)),title:const Text('Сейчас играет'),actions:[
-        IconButton(onPressed:track==null?null:()=>widget.feedback(track),icon:const Icon(Icons.more_horiz)),
-      ]),body:track==null?const Center(child:Text('Выбери песню')):
-      ArtworkBackdrop(urls:track.artwork,online:false,child:ListView(padding:const EdgeInsets.all(20),children:[
+      return Scaffold(body:track==null?SafeArea(child:Column(children:[
+        playerHeader('Сейчас играет',null),const Expanded(child:Center(child:Text('Выбери песню'))),
+      ])):
+      ArtworkBackdrop(urls:track.artwork,online:false,child:SafeArea(child:ListView(padding:const EdgeInsets.fromLTRB(20,4,20,20),children:[
+        playerHeader('Сейчас играет',()=>widget.feedback(track)),
+        const SizedBox(height:14),
         gestureCover(track.artwork,online:false),
-        const SizedBox(height:20),
-        Text(track.title,style:Theme.of(context).textTheme.headlineMedium),
-        Text(track.artist,style:Theme.of(context).textTheme.titleMedium?.copyWith(color:LainDesign.muted)),
+        const SizedBox(height:24),
+        trackHeading(track.title,track.artist,()=>widget.feedback(track),liked:track.liked),
         if(player.offlineOnly)const Text('Офлайн · скачанный файл'),
         if(player.mixedMode)Text(player.mixedRadioActive?'Смешанная волна · медиатека':'Смешанная подборка · медиатека'),
         if(player.mixedLoading)const Text('Пополняем очередь…'),
@@ -89,7 +107,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
         ],
         for(var i=player.index+1;i<player.tracks.length;i++)
           upcomingRow(i,player.tracks[i]),
-      ])));
+      ]))));
     });
   Future<void> onlineFeedback(AudiusTrack track)async{
     final api=player.api;
@@ -117,14 +135,12 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
   }
 
   Widget onlinePage(AudiusTrack track)=>Scaffold(
-    appBar:AppBar(leading:IconButton(tooltip:'Свернуть плеер',onPressed:()=>Navigator.maybePop(context),icon:const Icon(Icons.keyboard_arrow_down_rounded)),title:const Text('Сейчас играет · Audius'),actions:[
-      IconButton(onPressed:()=>onlineFeedback(track),tooltip:'Оценить',icon:const Icon(Icons.more_horiz)),
-    ]),
-    body:ArtworkBackdrop(urls:track.artwork,online:true,child:ListView(padding:const EdgeInsets.all(20),children:[
+    body:ArtworkBackdrop(urls:track.artwork,online:true,child:SafeArea(child:ListView(padding:const EdgeInsets.fromLTRB(20,4,20,20),children:[
+      playerHeader('Сейчас играет · Audius',()=>onlineFeedback(track)),
+      const SizedBox(height:14),
       gestureCover(track.artwork,online:true),
-      const SizedBox(height:20),
-      Text(track.title,style:Theme.of(context).textTheme.headlineMedium),
-      Text(track.artist,style:Theme.of(context).textTheme.titleMedium?.copyWith(color:LainDesign.muted)),
+      const SizedBox(height:24),
+      trackHeading(track.title,track.artist,()=>onlineFeedback(track)),
       Text(player.mixedMode?(player.mixedRadioActive?'Смешанная волна · Audius':'Смешанная подборка · Audius'):player.audiusRadioActive?'Audius · персональная онлайн-волна':'Audius · онлайн, без офлайн-файла'),
       if(player.radioLoading||player.mixedLoading)const Text('Пополняем очередь…'),
       if(player.mixedStatus!=null)Text(player.mixedStatus!),
@@ -159,7 +175,7 @@ class _NowPlayingPageState extends State<NowPlayingPage>{
       ],
       for(var i=player.index+1;i<player.audiusTracks.length;i++)
         onlineUpcoming(i,player.audiusTracks[i]),
-    ])),
+    ]))),
   );
 
   Widget mixedUpcoming(int i,MixedEntry entry)=>ListTile(key:ValueKey(entry.key),
