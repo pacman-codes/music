@@ -1,4 +1,5 @@
 import 'track_artwork.dart';
+import 'lain_design.dart';
 import 'artwork_urls.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -80,8 +81,15 @@ class _CatalogPageState extends State<CatalogPage> {
   Future<void> openArtist(String id)async{
     await Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>ArtistPage(api:api,player:widget.player,id:id)));
   }
-  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(12),children:[
-    ListTile(leading:const Icon(Icons.headphones),title:const Text('Новая музыка · Audius'),subtitle:const Text('Публичные онлайн-потоки'),onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:widget.player)))),
+  @override Widget build(BuildContext context)=>ListView(padding:const EdgeInsets.all(16),children:[
+    Text('Открывай новое',style:Theme.of(context).textTheme.headlineMedium),
+    const SizedBox(height:5),
+    const Text('Треки, альбомы и исполнители',style:TextStyle(color:LainDesign.muted)),
+    const SizedBox(height:16),
+    CollectionTile(title:'Открытия Audius',subtitle:'Онлайн-музыка и персональные подборки',
+      icon:Icons.headphones_rounded,tint:const Color(0xff9b79ca),
+      onTap:()=>Navigator.push<void>(context,MaterialPageRoute(builder:(_)=>AudiusPage(localPlayer:widget.player)))),
+    const SizedBox(height:16),
     SegmentedButton<String>(segments:const [
       ButtonSegment(value:'tracks',label:Text('Треки')),
       ButtonSegment(value:'albums',label:Text('Альбомы')),
@@ -89,7 +97,7 @@ class _CatalogPageState extends State<CatalogPage> {
     ],selected:{category},onSelectionChanged:(v){generation++;setState((){category=v.single;results=[];description='';error=null;busy=false;more=false;});}),
     const SizedBox(height:12),
     TextField(controller:query,onSubmitted:(_)=>search(),decoration:InputDecoration(
-      hintText:'Поиск в музыкальном каталоге',suffixIcon:IconButton(onPressed:busy?null:search,icon:const Icon(Icons.search)))),
+      hintText:'Поиск в музыкальном каталоге',prefixIcon:const Icon(Icons.search),suffixIcon:IconButton(onPressed:busy?null:search,icon:const Icon(Icons.search)))),
     if(category=='tracks')SwitchListTile(contentPadding:EdgeInsets.zero,title:const Text('Ремиксы и другие версии'),value:variants,onChanged:(v)=>setState(()=>variants=v)),
     Wrap(spacing:8,children:[
       OutlinedButton(onPressed:busy?null:saved,child:const Text('Сохранённые')),
