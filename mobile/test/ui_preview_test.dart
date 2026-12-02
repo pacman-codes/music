@@ -130,7 +130,7 @@ void main(){
     expect(find.text('Моя\nволна'),findsOneWidget);
     await capture(tester,'01-home');
     Future<void> tab(String label,String name)async{
-      await tester.tap(find.descendant(of:find.byType(NavigationBar),matching:find.text(label)));
+      await tester.tap(find.byKey(ValueKey('nav-${AuroraNavigation.labels.indexOf(label)}')));
       await capture(tester,name);
     }
     await tab('Музыка','02-library');

@@ -1,14 +1,15 @@
 import 'dart:ui' as ui;
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 /// LAIN's spectrum-glass visual system. Static gradients rather than
 /// full-screen backdrop filters keep the player inexpensive to render.
 class LainDesign {
-  static const ink = Color(0xff11132d);
+  static const ink = Color(0xff171944);
   static const glass = Color(0x20c7c3ff);
   static const edge = Color(0x37dedaff);
-  static const violet = Color(0xffe1dbff);
-  static const muted = Color(0xffd0d5ed);
+  static const violet = Color(0xfff0e9ff);
+  static const muted = Color(0xffe0e3ff);
   static const spectral = <Color>[
     Color(0xffb5a0ff), Color(0xff6faaff), Color(0xff61d8b8),
     Color(0xffe7d77f), Color(0xffff887e), Color(0xffc391f5),
@@ -83,18 +84,18 @@ class LainBackdrop extends StatelessWidget {
     curve: Curves.easeOutCubic,
     decoration: BoxDecoration(gradient: LinearGradient(
       begin:Alignment.topLeft,end:Alignment.bottomRight,
-      colors: [accent == null ? const Color(0xff777ab9) :
-        Color.lerp(LainDesign.ink, accent, .58)!,
-        accent == null ? const Color(0xff38579b) :
-        Color.lerp(LainDesign.ink, accent, .38)!, const Color(0xff222044)],
-      stops: const [0,.50,1])),
+      colors: [accent == null ? const Color(0xff8277c2) :
+        Color.lerp(const Color(0xff64639c), accent, .45)!,
+        accent == null ? const Color(0xff4058a0) :
+        Color.lerp(LainDesign.ink, accent, .55)!, const Color(0xff6558a1)],
+      stops: const [0,.55,1])),
     child: Stack(fit:StackFit.passthrough,children:[
       const Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
         gradient:RadialGradient(center:Alignment(-.9,-1),radius:1.05,
-          colors:[Color(0x65efb9f4),Color(0x00efb9f4)]))))),
+          colors:[Color(0x78edc6ff),Color(0x00edc6ff)]))))),
       const Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
         gradient:RadialGradient(center:Alignment(1,.95),radius:.85,
-          colors:[Color(0x507987eb),Color(0x007987eb)]))))),
+          colors:[Color(0x85d7b3ff),Color(0x00d7b3ff)]))))),
       child,
     ]),
   );
@@ -112,7 +113,7 @@ class GlassPanel extends StatelessWidget {
       border: Border.all(color: LainDesign.edge),
       gradient: const LinearGradient(begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0x35bab4ef), Color(0x127c8ac9)])),
+        colors: [Color(0x42d5dcff), Color(0x168d9bdc)])),
     child: ClipRRect(borderRadius: BorderRadius.circular(23),
       child: Stack(children: [
         if (spectrum) const Positioned(top: -55, right: -65,
@@ -269,9 +270,9 @@ class FrostedDock extends StatelessWidget {
     child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
       child: DecoratedBox(decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: const Color(0x50e4e6ff)),
+        border: Border.all(color: const Color(0x6cebeaff)),
         gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-          colors: [Color(0x70a7b3ed),Color(0x406d72a8)])),
+          colors: [Color(0x66e4d7ff),Color(0x405e65a8)])),
         child: child,
       )));
 }
@@ -356,4 +357,89 @@ class CollectionTile extends StatelessWidget {
       trailing:const Icon(Icons.chevron_right_rounded,size:20),
       onTap:onTap,
     )));
+}
+
+
+/// Original LAIN visual: a luminous eclipse over water. Flutter paints
+/// this banner directly; it is not a mockup or a fabricated album cover.
+class WaveLandscape extends CustomPainter {
+  const WaveLandscape();
+  @override void paint(Canvas canvas, Size size) {
+    final w=size.width,h=size.height, bounds=Offset.zero&size;
+    canvas.drawRect(bounds,Paint()..shader=const LinearGradient(
+      begin:Alignment.topCenter,end:Alignment.bottomCenter,
+      colors:[Color(0xff22294e),Color(0xff805a9b),Color(0xffe5a0bc),Color(0xff364b85),Color(0xff111f45)],
+      stops:[0,.28,.59,.63,1]).createShader(bounds));
+    final center=Offset(w*.73,h*.39);
+    final r=h*.285;
+    final halo=Rect.fromCircle(center:center,radius:r*2.15);
+    canvas.drawCircle(center,r*2.15,Paint()..shader=const RadialGradient(
+      colors:[Color(0x78ffcbd9),Color(0x35f5a1dd),Color(0x00f5a1dd)],
+      stops:[0,.52,1]).createShader(halo));
+    final random=math.Random(1729);
+    final star=Paint();
+    for(var i=0;i<105;i++){
+      final p=Offset(random.nextDouble()*w,random.nextDouble()*h*.55);
+      star.color=Colors.white.withValues(alpha:.10+random.nextDouble()*.35);
+      canvas.drawCircle(p,.25+random.nextDouble()*.65,star);
+    }
+    final disc=Rect.fromCircle(center:center,radius:r);
+    canvas.drawCircle(center,r,Paint()..shader=const LinearGradient(
+      begin:Alignment.topLeft,end:Alignment.bottomRight,
+      colors:[Color(0xff33385e),Color(0xff69518b),Color(0xffb779aa)]).createShader(disc));
+    canvas.drawCircle(center,r,Paint()..style=PaintingStyle.stroke..strokeWidth=4
+      ..color=const Color(0xc9f6b6ed)..maskFilter=const MaskFilter.blur(BlurStyle.normal,7));
+    canvas.drawCircle(center,r,Paint()..style=PaintingStyle.stroke..strokeWidth=1.5
+      ..shader=const SweepGradient(colors:[Color(0xffd7b9ff),Color(0xfff6d4ff),Color(0xfffda9d1),Color(0xff8ab2ff),Color(0xffd7b9ff)]).createShader(disc));
+    for(var layer=0;layer<2;layer++){
+      final path=Path()..moveTo(0,h*.64);
+      for(var i=0;i<=36;i++){
+        final x=w*i/36;
+        final y=h*(.59+layer*.045)-h*(.035+layer*.012)*(math.sin(i*.65+layer)+.6*math.sin(i*1.6));
+        path.lineTo(x,y);
+      }
+      path.lineTo(w,h*.67);path.lineTo(0,h*.67);path.close();
+      canvas.drawPath(path,Paint()..color=layer==0?const Color(0xff655783):const Color(0xff353b65));
+    }
+    final wave=Paint()..strokeWidth=.7;
+    for(var i=0;i<64;i++){
+      final t=i/64, y=h*(.65+.35*t);
+      final x=center.dx+(random.nextDouble()-.5)*r*(.8+3*t);
+      final width=r*(.08+random.nextDouble()*.65)*(1+t);
+      wave.color=Color.lerp(const Color(0xffcfc4ff),const Color(0xffeeb1df),random.nextDouble())!
+        .withValues(alpha:.09+.23*(1-t));
+      canvas.drawLine(Offset(x-width/2,y),Offset(x+width/2,y),wave);
+    }
+    canvas.drawRect(bounds,Paint()..shader=const LinearGradient(
+      colors:[Color(0xe9172049),Color(0x90182047),Color(0x00182047)],
+      stops:[0,.42,.80]).createShader(bounds));
+  }
+  @override bool shouldRepaint(covariant WaveLandscape oldDelegate)=>false;
+}
+
+class AuroraNavigation extends StatelessWidget {
+  final int selected;
+  final ValueChanged<int> onSelect;
+  const AuroraNavigation({super.key,required this.selected,required this.onSelect});
+  static const labels=['Волна','Музыка','Плейлисты','Открытия','Профиль'];
+  static const icons=[Icons.waves_rounded,Icons.search_rounded,Icons.library_music_outlined,
+    Icons.explore_outlined,Icons.person_outline_rounded];
+  @override Widget build(BuildContext context)=>FrostedDock(child:Padding(
+    padding:const EdgeInsets.symmetric(horizontal:3,vertical:5),
+    child:Row(children:[
+      for(var i=0;i<labels.length;i++) Expanded(child:Semantics(
+        selected:selected==i,button:true,label:labels[i],
+        child:InkWell(key:ValueKey('nav-$i'),borderRadius:BorderRadius.circular(20),
+          onTap:()=>onSelect(i),child:Column(mainAxisSize:MainAxisSize.min,children:[
+            AnimatedContainer(duration:MediaQuery.disableAnimationsOf(context)?Duration.zero:const Duration(milliseconds:180),
+              width:40,height:30,decoration:BoxDecoration(
+                borderRadius:BorderRadius.circular(16),
+                gradient:selected==i?const LinearGradient(colors:[Color(0xffad98f1),Color(0xff7c75cc)]):null),
+              child:Icon(icons[i],size:21,color:Colors.white)),
+            const SizedBox(height:3),
+            Text(labels[i],maxLines:1,overflow:TextOverflow.ellipsis,
+              style:TextStyle(fontSize:10,fontWeight:selected==i?FontWeight.w700:FontWeight.w400,
+                color:Colors.white)),
+          ])))),
+    ])));
 }
