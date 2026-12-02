@@ -109,6 +109,8 @@ class LocalCoverLookup {
   final LainApi api;
   final _pending = <int,Future<List<String>>>{};
   final _cache = <int,List<String>>{};
+  final _failedUntil=<int,DateTime>{};
+  final _queue=<Future<void> Function()>[];
   int _active=0;
   LocalCoverLookup(this.api);
   Future<List<String>> get(int id) {
@@ -116,24 +118,37 @@ class LocalCoverLookup {
     if(existing!=null)return existing;
     final cached=_cache[id];
     if(cached!=null)return Future.value(cached);
+    final until=_failedUntil[id];
+    if(until!=null&&until.isAfter(DateTime.now()))return Future.value(const []);
     if(_pending.length>=12)return Future.value(const []);
-    final future=_resolve(id);
-    _pending[id]=future;
-    return future;
-  }
-  Future<List<String>> _resolve(int id)async{
-    try{
-      while(_active>=2){await Future<void>.delayed(const Duration(milliseconds:150));}
-      _active++;
+    final result=Completer<List<String>>();
+    _pending[id]=result.future;
+    _queue.add(()async{
       try{
         final data=await api.request('GET','/v1/tracks/$id/cover');
         final urls=ArtworkUrls.safeList(data is Map?data['cover_urls']:null,online:false);
         if(_cache.length>=80)_cache.remove(_cache.keys.first);
         _cache[id]=urls;
-        return urls;
-      }finally{_active--;}
-    }catch(_){return const [];}
-    finally{_pending.remove(id);}
+        _failedUntil.remove(id);
+        result.complete(urls);
+      }catch(_){
+        if(_failedUntil.length>=80)_failedUntil.remove(_failedUntil.keys.first);
+        _failedUntil[id]=DateTime.now().add(const Duration(minutes:1));
+        result.complete(const []);
+      }finally{
+        _pending.remove(id);
+        _active--;
+        _pump();
+      }
+    });
+    _pump();
+    return result.future;
+  }
+  void _pump(){
+    while(_active<2&&_queue.isNotEmpty){
+      _active++;
+      unawaited(_queue.removeAt(0)());
+    }
   }
 }
 final _localLookups=Expando<LocalCoverLookup>();

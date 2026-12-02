@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lain/artwork_urls.dart';
+import 'package:lain/api.dart';
 import 'package:lain/track_artwork.dart';
 import 'package:lain/audius.dart';
 import 'package:lain/mixed_queue.dart';
@@ -14,6 +15,28 @@ const mirror='https://cn0.mainnet.audiusindex.org/content/abcdefghijk123456/480x
 const album='https://coverartarchive.org/release/12345678-1234-1234-1234-123456789abc/front-250';
 
 void main(){
+  test('local cover lookup stays on LAIN origin and deduplicates requests',()async{
+    final gate=Completer<http.Response>();
+    var calls=0;
+    final client=MockClient((req)async{
+      calls++;
+      expect(req.url.toString(),'https://lain.example/v1/tracks/12/cover');
+      expect(req.headers['authorization'],'Bearer private-session');
+      expect(req.followRedirects,false);
+      return gate.future;
+    });
+    addTearDown(client.close);
+    final api=LainApi(Uri.parse('https://lain.example'),'private-session','test',client:client);
+    final lookup=LocalCoverLookup(api);
+    final first=lookup.get(12),second=lookup.get(12);
+    expect(identical(first,second),true);
+    gate.complete(http.Response('{"cover_urls":["$album","https://evil.example/x"]}',200));
+    expect(await first,[album]);
+    expect(await second,[album]);
+    expect(await lookup.get(12),[album]);
+    expect(calls,1);
+  });
+
   test('selects size and valid mirrors without arbitrary hosts or credentials',(){
     final art={'480x480':image,'150x150':image.replaceAll('480x480','150x150'),
       'mirrors':['https://cn0.mainnet.audiusindex.org','https://evil.example','https://user:pw@creatornode2.audius.co']};
