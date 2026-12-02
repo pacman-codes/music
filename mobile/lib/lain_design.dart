@@ -59,6 +59,8 @@ class LainDesign {
       outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(
         shape: shape, side: const BorderSide(color: edge))),
       sliderTheme: base.sliderTheme.copyWith(trackHeight: 3,
+        activeTrackColor:const Color(0xffffd5ef),inactiveTrackColor:const Color(0x48f5eaff),
+        thumbColor:const Color(0xffffb9e8),overlayColor:const Color(0x28fbd2ff),
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6)),
       dividerTheme: const DividerThemeData(color: edge, space: 24),
       bottomSheetTheme: const BottomSheetThemeData(
@@ -84,18 +86,24 @@ class LainBackdrop extends StatelessWidget {
     curve: Curves.easeOutCubic,
     decoration: BoxDecoration(gradient: LinearGradient(
       begin:Alignment.topLeft,end:Alignment.bottomRight,
-      colors: [accent == null ? const Color(0xff8277c2) :
-        Color.lerp(const Color(0xff64639c), accent, .45)!,
-        accent == null ? const Color(0xff4058a0) :
-        Color.lerp(LainDesign.ink, accent, .55)!, const Color(0xff6558a1)],
+      colors: [accent == null ? const Color(0xffb7a9e7) :
+        Color.lerp(const Color(0xff9f91ce), accent, .28)!,
+        accent == null ? const Color(0xff7282c5) :
+        Color.lerp(const Color(0xff33385f), accent, .25)!, const Color(0xffbd9bd9)],
       stops: const [0,.55,1])),
     child: Stack(fit:StackFit.passthrough,children:[
       const Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
-        gradient:RadialGradient(center:Alignment(-.9,-1),radius:1.05,
-          colors:[Color(0x78edc6ff),Color(0x00edc6ff)]))))),
+        gradient:RadialGradient(center:Alignment(.96,-.95),radius:.8,
+          colors:[Color(0x8b789de0),Color(0x00789de0)]))))),
       const Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
-        gradient:RadialGradient(center:Alignment(1,.95),radius:.85,
-          colors:[Color(0x85d7b3ff),Color(0x00d7b3ff)]))))),
+        gradient:RadialGradient(center:Alignment(-.98,-.98),radius:1.05,
+          colors:[Color(0x9ff4d9ff),Color(0x00f4d9ff)]))))),
+      const Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
+        gradient:RadialGradient(center:Alignment(-.88,.45),radius:.78,
+          colors:[Color(0x50a7a5ed),Color(0x00a7a5ed)]))))),
+      const Positioned.fill(child:IgnorePointer(child:DecoratedBox(decoration:BoxDecoration(
+        gradient:RadialGradient(center:Alignment(1,.99),radius:1.02,
+          colors:[Color(0xb8edc1e9),Color(0x00edc1e9)]))))),
       child,
     ]),
   );
@@ -109,12 +117,14 @@ class GlassPanel extends StatelessWidget {
     this.padding = const EdgeInsets.all(16), this.spectrum = false});
   @override
   Widget build(BuildContext context) => Container(
-    decoration: BoxDecoration(borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: LainDesign.edge),
+    decoration: BoxDecoration(borderRadius: BorderRadius.circular(18),
       gradient: const LinearGradient(begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0x42d5dcff), Color(0x168d9bdc)])),
-    child: ClipRRect(borderRadius: BorderRadius.circular(23),
+        colors: [Color(0x43f9f4ff), Color(0x18e9e4ff),Color(0x34d9c9f5)],
+        stops:[0,.48,1])),
+    foregroundDecoration:BoxDecoration(borderRadius:BorderRadius.circular(18),
+      border:Border.all(color:const Color(0x35f4f2ff))),
+    child: ClipRRect(borderRadius: BorderRadius.circular(18),
       child: Stack(children: [
         if (spectrum) const Positioned(top: -55, right: -65,
           child: IgnorePointer(child: Opacity(opacity: .32,
@@ -190,12 +200,18 @@ class LainTransportButton extends StatelessWidget {
   final VoidCallback? onPressed;
   const LainTransportButton({super.key, required this.playing, required this.onPressed});
   @override
-  Widget build(BuildContext context) => IconButton.filled(
-    tooltip: playing ? 'Пауза' : 'Воспроизвести',
-    onPressed: onPressed,
-    style: IconButton.styleFrom(minimumSize: const Size(64,64),
-      backgroundColor: LainDesign.violet, foregroundColor: LainDesign.ink),
-    iconSize: 32, icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration:BoxDecoration(shape:BoxShape.circle,
+      gradient:LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
+        colors:onPressed==null?const [Color(0x80e8e4ff),Color(0x80b6afe5)]:
+          const [Color(0xfffaf7ff),Color(0xffd9d4fa)]),
+      border:Border.all(color:const Color(0x9affffff)),
+      boxShadow:const [BoxShadow(color:Color(0x607a79de),blurRadius:18,offset:Offset(0,7))]),
+    child:IconButton(
+      tooltip: playing ? 'Пауза' : 'Воспроизвести',onPressed: onPressed,
+      style:IconButton.styleFrom(fixedSize:const Size(72,72),foregroundColor:const Color(0xff7160c8)),
+      iconSize:34,icon:Icon(playing?Icons.pause_rounded:Icons.play_arrow_rounded),
+    ),
   );
 }
 
@@ -268,12 +284,14 @@ class FrostedDock extends StatelessWidget {
   @override Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(26),
     child: BackdropFilter(filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-      child: DecoratedBox(decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(color: const Color(0x6cebeaff)),
-        gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
-          colors: [Color(0x66e4d7ff),Color(0x405e65a8)])),
-        child: child,
+      child: CustomPaint(foregroundPainter:const GlassRim(26),
+        child:DecoratedBox(decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(26),
+          gradient: const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight,
+            colors: [Color(0x58fbf5ff),Color(0x24d4d2f3),Color(0x4be6c9e8)],
+            stops:[0,.5,1])),
+          child: child,
+        ),
       )));
 }
 
@@ -340,8 +358,9 @@ class CollectionTile extends StatelessWidget {
   final IconData icon;
   final Color tint;
   final VoidCallback onTap;
+  final VoidCallback? onPlay;
   const CollectionTile({super.key,required this.title,required this.subtitle,
-    required this.icon,required this.tint,required this.onTap});
+    required this.icon,required this.tint,required this.onTap,this.onPlay});
   @override Widget build(BuildContext context)=>Padding(
     padding:const EdgeInsets.only(bottom:8),
     child:GlassPanel(padding:EdgeInsets.zero,child:ListTile(
@@ -354,7 +373,8 @@ class CollectionTile extends StatelessWidget {
       title:Text(title,maxLines:1,overflow:TextOverflow.ellipsis,
         style:const TextStyle(fontWeight:FontWeight.w600)),
       subtitle:Text(subtitle,maxLines:1,overflow:TextOverflow.ellipsis),
-      trailing:const Icon(Icons.chevron_right_rounded,size:20),
+      trailing:onPlay==null?const Icon(Icons.chevron_right_rounded,size:20):
+        GlassIconButton(icon:Icons.play_arrow_rounded,tooltip:'Слушать $title',onPressed:onPlay),
       onTap:onTap,
     )));
 }
@@ -421,25 +441,54 @@ class AuroraNavigation extends StatelessWidget {
   final int selected;
   final ValueChanged<int> onSelect;
   const AuroraNavigation({super.key,required this.selected,required this.onSelect});
-  static const labels=['Волна','Музыка','Плейлисты','Открытия','Профиль'];
-  static const icons=[Icons.waves_rounded,Icons.search_rounded,Icons.library_music_outlined,
-    Icons.explore_outlined,Icons.person_outline_rounded];
+  static const labels=['Волна','Музыка','Плейлисты','Открытия'];
+  static const icons=[Icons.home_rounded,Icons.search_rounded,Icons.library_music_outlined,Icons.explore_outlined];
   @override Widget build(BuildContext context)=>FrostedDock(child:Padding(
-    padding:const EdgeInsets.symmetric(horizontal:3,vertical:5),
+    padding:const EdgeInsets.symmetric(horizontal:6,vertical:7),
     child:Row(children:[
       for(var i=0;i<labels.length;i++) Expanded(child:Semantics(
         selected:selected==i,button:true,label:labels[i],
         child:InkWell(key:ValueKey('nav-$i'),borderRadius:BorderRadius.circular(20),
           onTap:()=>onSelect(i),child:Column(mainAxisSize:MainAxisSize.min,children:[
             AnimatedContainer(duration:MediaQuery.disableAnimationsOf(context)?Duration.zero:const Duration(milliseconds:180),
-              width:40,height:30,decoration:BoxDecoration(
+              width:44,height:32,decoration:BoxDecoration(
                 borderRadius:BorderRadius.circular(16),
                 gradient:selected==i?const LinearGradient(colors:[Color(0xffad98f1),Color(0xff7c75cc)]):null),
               child:Icon(icons[i],size:21,color:Colors.white)),
             const SizedBox(height:3),
             Text(labels[i],maxLines:1,overflow:TextOverflow.ellipsis,
-              style:TextStyle(fontSize:10,fontWeight:selected==i?FontWeight.w700:FontWeight.w400,
+              style:TextStyle(fontSize:11,fontWeight:selected==i?FontWeight.w600:FontWeight.w400,
                 color:Colors.white)),
           ])))),
     ])));
+}
+
+
+class GlassRim extends CustomPainter {
+  final double radius;
+  const GlassRim(this.radius);
+  @override void paint(Canvas canvas,Size size){
+    if(size.width<2||size.height<2)return;
+    final rect=(Offset.zero&size).deflate(.65);
+    canvas.drawRRect(RRect.fromRectAndRadius(rect,Radius.circular(radius)),
+      Paint()..style=PaintingStyle.stroke..strokeWidth=1.1
+      ..shader=const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
+        colors:[Color(0xc9ffffff),Color(0x18ffffff),Color(0x22ffffff),Color(0x86e7dfff)],
+        stops:[0,.32,.72,1]).createShader(rect));
+  }
+  @override bool shouldRepaint(covariant GlassRim oldDelegate)=>oldDelegate.radius!=radius;
+}
+
+class GlassIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  const GlassIconButton({super.key,required this.icon,required this.tooltip,this.onPressed});
+  @override Widget build(BuildContext context)=>Container(
+    decoration:BoxDecoration(shape:BoxShape.circle,
+      gradient:const LinearGradient(begin:Alignment.topLeft,end:Alignment.bottomRight,
+        colors:[Color(0x48f8f5ff),Color(0x12f8f5ff)]),
+      border:Border.all(color:const Color(0x2fffffff))),
+    child:IconButton(tooltip:tooltip,onPressed:onPressed,icon:Icon(icon,size:22),
+      style:IconButton.styleFrom(foregroundColor:Colors.white,minimumSize:const Size(44,44))));
 }
